@@ -12,12 +12,12 @@ import torch
 from fixtures.collateral_edges import assess
 from fixtures.local_jepa import LATENT, request, run_models
 from fixtures.replay_local_jepa import Timeline, compare_scores
-from jepa_git.extract import Extractor, file_lineages
-from jepa_git.git import Repository, decode
-from jepa_git.graph import Graph
-from jepa_git.index import Index
-from jepa_git.placement import under
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.extract import Extractor, file_lineages
+from git_advisor.git import Repository, decode
+from git_advisor.graph import Graph
+from git_advisor.index import Index
+from git_advisor.placement import under
+from git_advisor.prospective import timestamp, write_record
 
 
 MODELS = ("no_change", "frequency", "text_retrieval", "plan_ridge", "local_ridge", "local_supervised", "local_jepa")

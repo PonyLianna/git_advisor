@@ -14,12 +14,12 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from fixtures.pilot_repo import build
-from jepa_git.git import Repository
-from jepa_git.graph import DIMENSIONS, embedding_delta, graph_delta
-from jepa_git.index import Index, write_index
-from jepa_git.jepa_data import Attachment, learning_module, plans_by_revision, transitions
-from jepa_git.placement import Proposal, evaluate
-from jepa_git.source import cache_documents
+from git_advisor.git import Repository
+from git_advisor.graph import DIMENSIONS, embedding_delta, graph_delta
+from git_advisor.index import Index, write_index
+from git_advisor.jepa_data import Attachment, learning_module, plans_by_revision, transitions
+from git_advisor.placement import Proposal, evaluate
+from git_advisor.source import cache_documents
 
 
 class FixturePipelineTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_prospective_forecast_uses_the_tip_and_scores_the_frozen_record(self):
-        from jepa_git import prospective
+        from git_advisor import prospective
 
         base_sha = self.revisions["main"]
         successor_sha = self.revisions["merge"]
@@ -89,8 +89,8 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_forecast_only_viewer_does_not_expose_repository_changes(self):
-        from jepa_git.prospective import record_bytes
-        from jepa_git.viewer import Viewer
+        from git_advisor.prospective import record_bytes
+        from git_advisor.viewer import Viewer
 
         before = self.database.read_bytes()
         with Viewer(self.database, 0, forecast_only=True) as viewer:
@@ -133,7 +133,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_planning_compares_on_one_base_and_keeps_the_pre_edit_choice(self):
-        from jepa_git.viewer import Viewer
+        from git_advisor.viewer import Viewer
 
         database = self.database
         before = database.read_bytes()
@@ -195,7 +195,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_paired_comparison_keeps_failed_choices_and_requires_the_registered_suite(self):
-        from jepa_git import paired, prospective
+        from git_advisor import paired, prospective
 
         start = datetime(2025, 1, 1, tzinfo=timezone.utc)
         suite = "a" * 64
@@ -289,7 +289,7 @@ class FixturePipelineTests(unittest.TestCase):
         self.assertTrue(all(not group for group in delta.values()))
         before, after = [json.loads(self.index.find(self.revisions[key])["vector"]) for key in ("delete", "format")]
         self.assertEqual(embedding_delta(after, before), ([0] * DIMENSIONS, 0.0))
-        result = subprocess.run([sys.executable, "-m", "jepa_git", "--db", str(self.database), "trajectory",
+        result = subprocess.run([sys.executable, "-m", "git_advisor", "--db", str(self.database), "trajectory",
                                  "--scope", "frontend/src", "--hops", "3", "--structure"],
                                 check=True, capture_output=True, text=True, encoding="utf-8")
         timeline = json.loads(result.stdout)
@@ -308,7 +308,7 @@ class FixturePipelineTests(unittest.TestCase):
                     reconstructed.add(coordinate)
                 else:
                     reconstructed.remove(coordinate)
-        last = subprocess.run([sys.executable, "-m", "jepa_git", "--db", str(self.database), "embed", snapshots[-1]["sha"],
+        last = subprocess.run([sys.executable, "-m", "git_advisor", "--db", str(self.database), "embed", snapshots[-1]["sha"],
                                "--scope", "frontend/src", "--hops", "3", "--structure"],
                               check=True, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(reconstructed, {tuple(key) for key in json.loads(last.stdout)["structure"]["coordinates"]})
@@ -436,7 +436,7 @@ class FixturePipelineTests(unittest.TestCase):
     def test_pca_replays_only_heldout_steps_in_the_observed_basis(self):
         import numpy as np
 
-        from jepa_git.embedding_space import describe, snapshots
+        from git_advisor.embedding_space import describe, snapshots
 
         model = learning_module().train(self.index, None, ".", [])
         result = describe(self.index, ".", model)
@@ -466,8 +466,8 @@ class FixturePipelineTests(unittest.TestCase):
     def test_proposed_forecast_exports_a_base_only_projection_and_separate_actual(self):
         import numpy as np
 
-        from jepa_git.embedding_space import predict_space, snapshots
-        from jepa_git.jepa_data import Action
+        from git_advisor.embedding_space import predict_space, snapshots
+        from git_advisor.jepa_data import Action
 
         model = learning_module().train(self.index, None, ".", [])
         base = self.revisions["main"]
@@ -495,8 +495,8 @@ class FixturePipelineTests(unittest.TestCase):
     def test_exact_forecast_keeps_future_coordinates_out_of_the_projection(self):
         import numpy as np
 
-        from jepa_git.structure_embedding import coordinates, displacement
-        from jepa_git.structure_forecast import build, run_backtest
+        from git_advisor.structure_embedding import coordinates, displacement
+        from git_advisor.structure_forecast import build, run_backtest
 
         base = self.revisions["main"]
         result = build(self.index, base, ".", "feat", "Add a repository connector")
@@ -529,7 +529,7 @@ class FixturePipelineTests(unittest.TestCase):
     def test_backtest_uses_disjoint_holdouts_and_pools_the_same_errors(self):
         from math import sqrt
 
-        from jepa_git.benchmark import backtest
+        from git_advisor.benchmark import backtest
 
         report = backtest(self.index, None, ".", [])
         ordered = [row["sha"] for row in self.index.rows()]
@@ -543,7 +543,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_document_and_module_space_round_trip(self):
-        from jepa_git.project_space import build, locate
+        from git_advisor.project_space import build, locate
 
         space = build(self.index, None)
         self.assertTrue(space["documents_cached"])
@@ -561,8 +561,8 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_project_clusters_use_full_vectors_and_track_crossing_links(self):
-        from jepa_git.project_clusters import cluster
-        from jepa_git.project_space import build
+        from git_advisor.project_clusters import cluster
+        from git_advisor.project_space import build
 
         space = build(self.index, None)
         groups = cluster(space, 3)
@@ -581,9 +581,9 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_bubble_forecast_uses_a_base_map_for_signed_exact_movement(self):
-        from jepa_git.bubble_forecast import BubbleMap, benchmark, forecast
-        from jepa_git.jepa_data import Action
-        from jepa_git.structure_embedding import coordinates, displacement
+        from git_advisor.bubble_forecast import BubbleMap, benchmark, forecast
+        from git_advisor.jepa_data import Action
+        from git_advisor.structure_embedding import coordinates, displacement
 
         region = BubbleMap({"scope": ".", "depth": 3},
                            {"assignment": {"module:a": 1, "module:b": 2}}, [{}, {}, {}])
@@ -609,7 +609,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_group_motion_freezes_encoder_and_holdout_map(self):
-        from jepa_git.group_motion import benchmark, build
+        from git_advisor.group_motion import benchmark, build
 
         base = self.revisions["main"]
         report = build(self.index, base, ".", 3, 3, 12, include_vectors=True)
@@ -641,7 +641,7 @@ class FixturePipelineTests(unittest.TestCase):
     def test_group_motion_distinguishes_turnover_from_member_drift(self):
         import numpy as np
 
-        from jepa_git.group_motion import Member, measure
+        from git_advisor.group_motion import Member, measure
 
         before = {"stationary": Member(1, np.array([1., 0., 0.])),
                   "transfer": Member(1, np.array([0., 1., 0.]))}
@@ -654,7 +654,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_group_size_comparison_scores_models_on_the_same_correct_commits(self):
-        from jepa_git.group_motion import compare_sizes
+        from git_advisor.group_motion import compare_sizes
 
         def case(revision, actual, base_hit, motion_hit):
             return {"revision": revision, "actual_facts": actual, "actual_shares": [.75, .25],
@@ -679,7 +679,7 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_load_documents_for_legacy_and_scoped_graphs(self):
-        from jepa_git.project_space import build
+        from git_advisor.project_space import build
 
         before = build(self.index, self.revisions["initial"], "backend/app")
         self.assertFalse(before["documents_cached"])

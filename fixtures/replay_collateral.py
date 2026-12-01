@@ -15,10 +15,10 @@ import torch
 from fixtures.collateral_edges import Endpoint, Operation, assess, containment_rules, historical_declaration
 from fixtures.local_jepa import Label, Request, request, run_models
 from fixtures.replay_local_jepa import Timeline, changed_paths, compare_scores
-from jepa_git.bubble_forecast import planned_file_paths
-from jepa_git.index import Index
-from jepa_git.placement import required_text
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.bubble_forecast import planned_file_paths
+from git_advisor.index import Index
+from git_advisor.placement import required_text
+from git_advisor.prospective import timestamp, write_record
 
 
 SCHEMA = "collateral-forecast-v1"

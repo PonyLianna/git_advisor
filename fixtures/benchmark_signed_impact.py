@@ -14,11 +14,11 @@ from fixtures.benchmark_residual_transfer import read
 from fixtures.replay_impact_paths import FEATURES, SEEDS, example, fit_ranker, forecast, histories, training_batch
 from fixtures.replay_python_transfer import ArchivedHistory, Change, python_graph
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.extract import file_lineages
-from jepa_git.git import Repository
-from jepa_git.graph import Graph
-from jepa_git.index import Index
-from jepa_git.llm_review import save
+from git_advisor.extract import file_lineages
+from git_advisor.git import Repository
+from git_advisor.graph import Graph
+from git_advisor.index import Index
+from git_advisor.llm_review import save
 
 
 SCHEMA = "signed-module-impact-v1"

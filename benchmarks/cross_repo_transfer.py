@@ -1,4 +1,4 @@
-"""Reproducible Cross-Repository Zero-Shot Transfer Benchmark for jepa-git.
+"""Reproducible Cross-Repository Zero-Shot Transfer Benchmark for git-advisor.
 
 Trains a single HybridImpactRanker strictly on Python repositories, then evaluates
 strictly causal zero-shot transfer (using only commits < t and files existing before t)
@@ -33,12 +33,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from jepa_git.advisor.calibration import LogCQRHurdle, fit_log_cqr_hurdle
-from jepa_git.advisor.context_pack import estimate_tokens
-from jepa_git.advisor.grounding import BM25Index, CoChangeHistory, content_tokens
-from jepa_git.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, feature_matrix
-from jepa_git.direction import HALF_LIFE, role
-from jepa_git.snapshots import CommitEntry
+from git_advisor.advisor.calibration import LogCQRHurdle, fit_log_cqr_hurdle
+from git_advisor.advisor.context_pack import estimate_tokens
+from git_advisor.advisor.grounding import BM25Index, CoChangeHistory, content_tokens
+from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, feature_matrix
+from git_advisor.direction import HALF_LIFE, role
+from git_advisor.snapshots import CommitEntry
 
 
 PYTHON_TRAIN_REPOS: tuple[tuple[str, str, int], ...] = (
@@ -493,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
         repos_dir = args.workdir.resolve()
         repos_dir.mkdir(parents=True, exist_ok=True)
     else:
-        temp_root = Path(tempfile.mkdtemp(prefix="jepa_git_cross_repo_"))
+        temp_root = Path(tempfile.mkdtemp(prefix="git_advisor_cross_repo_"))
         repos_dir = temp_root
 
     try:

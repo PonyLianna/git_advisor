@@ -13,9 +13,9 @@ import torch
 from fixtures.replay_temporal import (Commit, Corpus, Timeline, available_prefix, errors, forecasts,
                                       fresh_training, lock_cohort, training_corpus)
 from fixtures.temporal_models import HORIZONS, motif_space
-from jepa_git.jepa import TEXT_DIMENSIONS, hashed
-from jepa_git.project_space import words
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.jepa import TEXT_DIMENSIONS, hashed
+from git_advisor.project_space import words
+from git_advisor.prospective import timestamp, write_record
 
 
 def read_cases(pilot: Path) -> tuple[list, Timeline]:

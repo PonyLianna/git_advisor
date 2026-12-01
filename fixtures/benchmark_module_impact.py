@@ -15,9 +15,9 @@ from fixtures.benchmark_residual_transfer import PROJECTS, read
 from fixtures.replay_impact_paths import (SEEDS, TOP_K, example, fit_ranker, forecast, histories, training_batch)
 from fixtures.replay_python_transfer import ArchivedHistory, paired_interval
 from fixtures.verify_prospective_residual import checkouts, graph_at, graph_hash, validate
-from jepa_git.git import Repository, decode
-from jepa_git.llm_review import save
-from jepa_git.prospective import timestamp
+from git_advisor.git import Repository, decode
+from git_advisor.llm_review import save
+from git_advisor.prospective import timestamp
 
 
 SCHEMA = "undeclared-module-impact-v1"

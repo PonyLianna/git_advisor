@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from fixtures.local_jepa import Label, local_edges, local_state
-from jepa_git.graph import Graph
-from jepa_git.graph_actions import Endpoint, Operation
+from git_advisor.graph import Graph
+from git_advisor.graph_actions import Endpoint, Operation
 
 
 @dataclass(frozen=True)

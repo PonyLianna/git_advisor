@@ -15,10 +15,10 @@ from urllib.request import Request, urlopen
 
 from fixtures.replay_impact_paths import adjacency, distances_and_paths
 from fixtures.verify_action_direction import load_graph, runtime_python
-from jepa_git.git import Repository
-from jepa_git.impact_hurdle import TextHistory
-from jepa_git.prospective import write_record
-from jepa_git.reuse_contract import check_invocation
+from git_advisor.git import Repository
+from git_advisor.impact_hurdle import TextHistory
+from git_advisor.prospective import write_record
+from git_advisor.reuse_contract import check_invocation
 
 
 TASKS = (

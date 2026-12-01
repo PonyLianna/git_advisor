@@ -15,9 +15,9 @@ from fixtures.collateral_edges import Operation, assess
 from fixtures.replay_collateral import declarations
 from fixtures.replay_impact_paths import TOP_K, adjacency, context, forecast, path_evidence, python_graph
 from fixtures.verify_cross_repository import endpoint, now
-from jepa_git.git import Repository
-from jepa_git.index import Index
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.git import Repository
+from git_advisor.index import Index
+from git_advisor.prospective import timestamp, write_record
 
 
 BASE = "f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd"
@@ -61,8 +61,8 @@ def runtime_python(run: Path) -> str:
 
 
 def index_backend(run: Path, database: Path, revision: str, start: str | None, scope: tuple[str, ...]) -> None:
-    script = ("import sys; from pathlib import Path; from jepa_git.git import Repository; "
-              "from jepa_git.index import write_index; db, repo, ref, start, *paths = sys.argv[1:]; "
+    script = ("import sys; from pathlib import Path; from git_advisor.git import Repository; "
+              "from git_advisor.index import write_index; db, repo, ref, start, *paths = sys.argv[1:]; "
               "write_index(Path(db), Repository(Path(repo)), ref, start or None, 2 if start else 1, tuple(paths))")
     subprocess.run([runtime_python(run), "-B", "-c", script, str(database), str(run / "repo"),
                     revision, start or "", *scope], check=True, timeout=90)

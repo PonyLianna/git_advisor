@@ -14,7 +14,7 @@ python -m unittest discover -s tests -v
 
 ## 2. Live Stdio MCP Benchmark (Offline + Optional OSS)
 
-Spawns the real `python -m jepa_git mcp-serve` stdio JSON-RPC 2.0 server and tests all 6 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
+Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 6 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
 
 ```bash
 # Completely offline (~5 seconds)

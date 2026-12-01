@@ -3,8 +3,8 @@ import json
 import sqlite3
 import unittest
 
-from jepa_git.graph import Graph
-from jepa_git.index import Index
+from git_advisor.graph import Graph
+from git_advisor.index import Index
 
 
 PATH = "app/main.py"
@@ -49,7 +49,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
         self.index = Index(self.connection)
 
     def test_past_only_projection_blocks_a_cycle_and_retains_exact_addition(self):
-        from jepa_git.embedding_optimizer import optimize
+        from git_advisor.embedding_optimizer import optimize
 
         cycle = {"change": "add", "relation": "CALLS", "source": endpoint("work"), "target": endpoint("entry")}
         addition = {"change": "add", "node": endpoint("planned")}
@@ -68,7 +68,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
         self.assertEqual(self.index.find(SHAS[3])["graph"], base)
 
     def test_required_forecast_abstains_on_incomparable_evidence_and_future_goal_is_rejected(self):
-        from jepa_git.embedding_optimizer import optimize
+        from git_advisor.embedding_optimizer import optimize
 
         data = request(("add", {"change": "add", "node": endpoint("planned")}),
                        ("remove", {"change": "remove", "node": endpoint("helper1")}))
@@ -79,7 +79,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
             optimize(self.index, data, {"target_sha": SHAS[4]})
 
     def test_boundary_dependency_requires_review_while_retaining_the_scored_order(self):
-        from jepa_git.embedding_optimizer import optimize
+        from git_advisor.embedding_optimizer import optimize
 
         add_helper = {"change": "add", "node": endpoint("planned")}
         add_call = {"change": "add", "relation": "CALLS", "source": endpoint("entry"), "target": endpoint("helper1")}
@@ -103,7 +103,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
         self.assertEqual(evidence["diagnostics"][0]["line"], 3)
 
     def test_recommendation_uses_joint_weight_extremes(self):
-        from jepa_git.embedding_optimizer import recommendation
+        from git_advisor.embedding_optimizer import recommendation
 
         evidence = {"unrepresented_paths": [], "diagnostics": [], "boundary_dependency_count": 0}
         ranking = [{"id": "lead", "metrics": {"distance": 1, "count": 4}, "graph_evidence": evidence},

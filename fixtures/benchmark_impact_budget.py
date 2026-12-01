@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from jepa_git.llm_review import read, save
+from git_advisor.llm_review import read, save
 
 
 def score(cases: list[tuple[dict, dict]], method: str, budget: int) -> dict:

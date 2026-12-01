@@ -5,9 +5,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from jepa_git.git import Repository
-from jepa_git.index import Index, write_index
-from jepa_git.outcomes import cache_outcomes, causal_file_risk, load_cached_outcomes, load_or_mine, mine
+from git_advisor.git import Repository
+from git_advisor.index import Index, write_index
+from git_advisor.outcomes import cache_outcomes, causal_file_risk, load_cached_outcomes, load_or_mine, mine
 
 
 def _git(repo: Path, *args: str) -> str:

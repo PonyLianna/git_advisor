@@ -16,7 +16,7 @@ from fixtures.benchmark_module_impact import MASKED_INTENT, load_history, measur
 from fixtures.benchmark_residual_transfer import read
 from fixtures.benchmark_signed_impact import base_graph
 from fixtures.replay_impact_paths import EPOCHS, SEEDS, histories, inputs, training_batch
-from jepa_git.llm_review import save
+from git_advisor.llm_review import save
 
 
 NEIGHBORS = 12

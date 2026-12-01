@@ -10,11 +10,11 @@ from fixtures.benchmark_llm_pairs import (OPTIONS, RESPONSE, RUBRIC, SCHEMA, add
                                           plan_evidence, registration, run)
 from fixtures.benchmark_residual_transfer import read as read_with_digest
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.dependency_paths import adjacency
-from jepa_git.git import Repository
-from jepa_git.graph_actions import parse_operations, project, score
-from jepa_git.llm_review import json_bytes, read, save
-from jepa_git.reuse_catalog import scan_catalog
+from git_advisor.dependency_paths import adjacency
+from git_advisor.git import Repository
+from git_advisor.graph_actions import parse_operations, project, score
+from git_advisor.llm_review import json_bytes, read, save
+from git_advisor.reuse_catalog import scan_catalog
 
 
 COHORTS = ("llm-paired-fresh", "llm-cycle-fresh", "llm-jepa-fresh", "llm-jepa-disagreement")

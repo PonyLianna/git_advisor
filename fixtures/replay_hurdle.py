@@ -11,9 +11,9 @@ from time import perf_counter
 
 import numpy as np
 
-from jepa_git.bubble_forecast import leaders
-from jepa_git.impact_hurdle import ImpactHurdle, fit_hurdle
-from jepa_git.prospective import write_record
+from git_advisor.bubble_forecast import leaders
+from git_advisor.impact_hurdle import ImpactHurdle, fit_hurdle
+from git_advisor.prospective import write_record
 
 
 def forecasts(root: Path) -> tuple[dict, dict]:

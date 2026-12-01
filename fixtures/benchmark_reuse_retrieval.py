@@ -11,14 +11,14 @@ from pathlib import Path, PurePosixPath
 import re
 from statistics import mean
 
-from jepa_git.extract import Extractor
-from jepa_git.git import Repository, decode
-from jepa_git.graph import Graph
-from jepa_git.placement import terms
-from jepa_git.prospective import write_record
-from jepa_git.reuse import ReusePlan, shortlist
-from jepa_git.reuse_catalog import MAX_SOURCE_BYTES, callable_records
-from jepa_git.reuse_contract import check_invocation
+from git_advisor.extract import Extractor
+from git_advisor.git import Repository, decode
+from git_advisor.graph import Graph
+from git_advisor.placement import terms
+from git_advisor.prospective import write_record
+from git_advisor.reuse import ReusePlan, shortlist
+from git_advisor.reuse_catalog import MAX_SOURCE_BYTES, callable_records
+from git_advisor.reuse_contract import check_invocation
 
 
 PROJECTS = {

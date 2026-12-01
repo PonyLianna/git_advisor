@@ -17,11 +17,11 @@ from fixtures.benchmark_residual_transfer import CUTOFF, PROJECTS, counts, read,
 from fixtures.local_jepa import local_state
 from fixtures.residual_jepa import estimate, load_model
 from fixtures.verify_prospective_residual import checkouts, graph_at, graph_hash, historical_controls, validate
-from jepa_git.git import Repository, decode
-from jepa_git.graph_actions import (Operation, footprint, observed_call_cycles, parse_operation, parse_operations,
+from git_advisor.git import Repository, decode
+from git_advisor.graph_actions import (Operation, footprint, observed_call_cycles, parse_operation, parse_operations,
                                     project, projected_call_cycles, score)
-from jepa_git.prospective import write_record
-from jepa_git.structure_embedding import coordinates, displacement
+from git_advisor.prospective import write_record
+from git_advisor.structure_embedding import coordinates, displacement
 
 
 STUDY = "stage05-structured-action-pairs-v1"

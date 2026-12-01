@@ -12,8 +12,8 @@ from time import sleep, time
 from fixtures.collateral_edges import Endpoint, Operation, assess
 from fixtures.verify_action_direction import BASE, SCOPE, index_backend, load_graph, runtime_python
 from fixtures.verify_cross_repository import git, isolate, now, variant_commit
-from jepa_git.git import Repository
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.git import Repository
+from git_advisor.prospective import timestamp, write_record
 
 
 ROUTE = "backend/app/api/routes/items.py"

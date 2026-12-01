@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from jepa_git.__main__ import main
-from jepa_git.advisor import AGENT_LOOP_SCHEMA, McpServer, run_agent_loop, serve_stdio
-from jepa_git.git import Repository
-from jepa_git.index import Index, write_index
+from git_advisor.__main__ import main
+from git_advisor.advisor import AGENT_LOOP_SCHEMA, McpServer, run_agent_loop, serve_stdio
+from git_advisor.git import Repository
+from git_advisor.index import Index, write_index
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -186,13 +186,13 @@ class AgentLoopAndMcpTests(unittest.TestCase):
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-                "name": "jepa_optimize_structure", "arguments": {"scope": "src", "llm_context": True},
+                "name": "git_advisor_optimize_structure", "arguments": {"scope": "src", "llm_context": True},
             }},
             {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
-                "name": "jepa_select_tests", "arguments": {"scope": "src", "touched_files": ["src/pkg/orders.py"]},
+                "name": "git_advisor_select_tests", "arguments": {"scope": "src", "touched_files": ["src/pkg/orders.py"]},
             }},
             {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {
-                "name": "jepa_agent_loop", "arguments": {"scope": "src", "candidate_id": "dead-1", "record": True},
+                "name": "git_advisor_agent_loop", "arguments": {"scope": "src", "candidate_id": "dead-1", "record": True},
             }},
         ]
         in_bytes = b"".join(json.dumps(r).encode("utf-8") + b"\n" for r in reqs)
@@ -202,24 +202,24 @@ class AgentLoopAndMcpTests(unittest.TestCase):
 
         replies = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines() if line.strip()]
         self.assertEqual(len(replies), 5)  # Notification produces no reply
-        self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "jepa-git")
+        self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "git-advisor")
         tool_names = [t["name"] for t in replies[1]["result"]["tools"]]
         self.assertEqual(
             tool_names,
             [
-                "jepa_list_indexes", "jepa_advise", "jepa_optimize_structure",
-                "jepa_select_tests", "jepa_verify_refactor", "jepa_agent_loop",
+                "git_advisor_list_indexes", "git_advisor_advise", "git_advisor_optimize_structure",
+                "git_advisor_select_tests", "git_advisor_verify_refactor", "git_advisor_agent_loop",
             ],
         )
         self.assertFalse(replies[2]["result"]["isError"])
         self.assertEqual(replies[3]["result"]["structuredContent"]["selected_tests"][0]["path"], "tests/test_orders.py")
         self.assertEqual(replies[4]["result"]["structuredContent"]["status"], "CERTIFIED")
 
-        # 2. Multi-repo dynamic database switching with NO default --db + jepa_list_indexes
+        # 2. Multi-repo dynamic database switching with NO default --db + git_advisor_list_indexes
         dyn_server = McpServer(database=None, default_scope="src", read_only=False)
         listed = dyn_server.handle_message({
             "jsonrpc": "2.0", "id": 6, "method": "tools/call",
-            "params": {"name": "jepa_list_indexes", "arguments": {"root_dir": str(self.root)}},
+            "params": {"name": "git_advisor_list_indexes", "arguments": {"root_dir": str(self.root)}},
         })
         self.assertFalse(listed["result"]["isError"])
         self.assertEqual(listed["result"]["structuredContent"]["count"], 1)
@@ -227,7 +227,7 @@ class AgentLoopAndMcpTests(unittest.TestCase):
 
         switched = dyn_server.handle_message({
             "jsonrpc": "2.0", "id": 7, "method": "tools/call",
-            "params": {"name": "jepa_select_tests", "arguments": {"database": found_db, "touched_files": ["src/pkg/invoices.py"]}},
+            "params": {"name": "git_advisor_select_tests", "arguments": {"database": found_db, "touched_files": ["src/pkg/invoices.py"]}},
         })
         self.assertFalse(switched["result"]["isError"])
         self.assertEqual(switched["result"]["structuredContent"]["selected_tests"][0]["path"], "tests/test_invoices.py")
@@ -235,25 +235,25 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         # Missing database when no default --db produces clean error
         missing = dyn_server.handle_message({
             "jsonrpc": "2.0", "id": 8, "method": "tools/call",
-            "params": {"name": "jepa_optimize_structure", "arguments": {}},
+            "params": {"name": "git_advisor_optimize_structure", "arguments": {}},
         })
         self.assertTrue(missing["result"]["isError"])
 
-        # 3. Read-only mode exposes only 4 read-only tools and blocks jepa_verify_refactor
+        # 3. Read-only mode exposes only 4 read-only tools and blocks git_advisor_verify_refactor
         ro_server = McpServer(self.db, default_scope="src", read_only=True)
         self.assertEqual(len(ro_server.tools()), 4)
         blocked = ro_server.handle_message({
             "jsonrpc": "2.0", "id": 9, "method": "tools/call",
-            "params": {"name": "jepa_verify_refactor", "arguments": {"candidate_id": "dead-1"}},
+            "params": {"name": "git_advisor_verify_refactor", "arguments": {"candidate_id": "dead-1"}},
         })
         self.assertTrue(blocked["result"]["isError"])
         self.assertIn("--read-only", blocked["result"]["content"][0]["text"])
 
-        # 3. Real subprocess stdio test via `python -m jepa_git --db ... mcp-serve` with Content-Length framing
+        # 3. Real subprocess stdio test via `python -m git_advisor --db ... mcp-serve` with Content-Length framing
         init_body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode("utf-8")
         lsp_msg = f"Content-Length: {len(init_body)}\r\n\r\n".encode("ascii") + init_body
         proc = subprocess.run(
-            [sys.executable, "-m", "jepa_git", "--db", str(self.db), "mcp-serve", "--scope", "src", "--read-only"],
+            [sys.executable, "-m", "git_advisor", "--db", str(self.db), "mcp-serve", "--scope", "src", "--read-only"],
             input=lsp_msg,
             capture_output=True,
             timeout=20,

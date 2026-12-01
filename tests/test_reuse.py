@@ -9,9 +9,9 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from jepa_git.reuse_contract import check_return_shape
-from jepa_git.source import index_source
-from jepa_git.viewer import Viewer
+from git_advisor.reuse_contract import check_return_shape
+from git_advisor.source import index_source
+from git_advisor.viewer import Viewer
 
 
 class ReuseTests(unittest.TestCase):

@@ -15,14 +15,14 @@ from urllib.request import ProxyHandler, Request, build_opener
 from fixtures.benchmark_residual_transfer import read
 from fixtures.verify_llm_graph_evidence import observed_alternatives
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.embedding_optimizer import DEFAULT_WEIGHTS, optimize
-from jepa_git.git import Repository
-from jepa_git.graph import embed, graph_delta
-from jepa_git.graph_actions import observed_call_cycles, parse_operation, score
-from jepa_git.index import Index
-from jepa_git.llm_review import save
-from jepa_git.structure_embedding import coordinates
-from jepa_git.viewer import Viewer
+from git_advisor.embedding_optimizer import DEFAULT_WEIGHTS, optimize
+from git_advisor.git import Repository
+from git_advisor.graph import embed, graph_delta
+from git_advisor.graph_actions import observed_call_cycles, parse_operation, score
+from git_advisor.index import Index
+from git_advisor.llm_review import save
+from git_advisor.structure_embedding import coordinates
+from git_advisor.viewer import Viewer
 
 
 def replay_cases(pilot: Path) -> list[dict]:

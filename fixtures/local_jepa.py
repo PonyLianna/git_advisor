@@ -10,10 +10,10 @@ from torch import nn
 from torch.nn import functional as F
 
 from fixtures.temporal_models import effective_rank, tensor
-from jepa_git.graph import Graph
-from jepa_git.impact_hurdle import TextHistory, nearest
-from jepa_git.jepa import fit, hashed
-from jepa_git.project_space import words
+from git_advisor.graph import Graph
+from git_advisor.impact_hurdle import TextHistory, nearest
+from git_advisor.jepa import fit, hashed
+from git_advisor.project_space import words
 
 
 SEEDS = (11, 29, 47)

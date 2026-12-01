@@ -20,9 +20,9 @@ from fixtures.benchmark_llm_pairs import added_architecture_findings, calls_betw
 from fixtures.paired_review_cases import git, indexed
 from fixtures.verify_llm_graph_evidence import observed_alternatives
 from fixtures.verify_prospective_residual import graph_at, validate
-from jepa_git.git import Repository
-from jepa_git.graph_actions import observed_call_cycles, score
-from jepa_git.llm_review import read, save
+from git_advisor.git import Repository
+from git_advisor.graph_actions import observed_call_cycles, score
+from git_advisor.llm_review import read, save
 
 
 REGRESSIONS = {

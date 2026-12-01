@@ -16,7 +16,7 @@ from fixtures.benchmark_module_impact import (HistoricalRetrieval, MASKED_INTENT
 from fixtures.benchmark_residual_transfer import read
 from fixtures.benchmark_signed_impact import base_graph
 from fixtures.replay_impact_paths import context, forecast, histories
-from jepa_git.llm_review import save
+from git_advisor.llm_review import save
 
 
 METHOD = "full_pool_reranker"

@@ -7,7 +7,7 @@ from statistics import mean
 from fixtures.benchmark_candidate_attention import grading_pairs
 from fixtures.benchmark_module_impact import measure, summarize
 from fixtures.benchmark_residual_transfer import read
-from jepa_git.llm_review import save
+from git_advisor.llm_review import save
 
 
 TOP_K = 5

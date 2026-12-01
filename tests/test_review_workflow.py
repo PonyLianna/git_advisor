@@ -11,9 +11,9 @@ from threading import Thread
 from time import sleep
 import unittest
 
-from jepa_git.__main__ import main
-from jepa_git.llm_review import read, save
-from jepa_git.review_workflow import replay, seal
+from git_advisor.__main__ import main
+from git_advisor.llm_review import read, save
+from git_advisor.review_workflow import replay, seal
 
 
 class ModelHandler(BaseHTTPRequestHandler):

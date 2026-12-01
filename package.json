@@ -1,5 +1,5 @@
 {
-  "name": "jepa-git",
+  "name": "git-advisor",
   "private": true,
   "description": "TypeScript analysis for the Git project graph",
   "dependencies": {

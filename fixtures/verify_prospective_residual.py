@@ -11,10 +11,10 @@ import subprocess
 import sys
 
 from fixtures.benchmark_residual_transfer import CUTOFF, PROJECTS, counts, read
-from jepa_git.extract import Extractor
-from jepa_git.git import Repository, decode
-from jepa_git.graph_actions import footprint, parse_operation, parse_operations, project, residual_history, score
-from jepa_git.prospective import record_bytes, timestamp, write_record
+from git_advisor.extract import Extractor
+from git_advisor.git import Repository, decode
+from git_advisor.graph_actions import footprint, parse_operation, parse_operations, project, residual_history, score
+from git_advisor.prospective import record_bytes, timestamp, write_record
 
 
 SCHEMA = "prospective-residual-pairs-v1"

@@ -1,8 +1,8 @@
-"""Reproducible Live Stdio MCP End-to-End Benchmark for jepa-git.
+"""Reproducible Live Stdio MCP End-to-End Benchmark for git-advisor.
 
-Spawns the real `python -m jepa_git mcp-serve` server over stdio JSON-RPC 2.0 and exercises
-all 6 MCP tools (`jepa_list_indexes`, `jepa_advise`, `jepa_select_tests`,
-`jepa_optimize_structure`, `jepa_verify_refactor`, `jepa_agent_loop`) plus JSONL and
+Spawns the real `python -m git_advisor mcp-serve` server over stdio JSON-RPC 2.0 and exercises
+all 6 MCP tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_select_tests`,
+`git_advisor_optimize_structure`, `git_advisor_verify_refactor`, `git_advisor_agent_loop`) plus JSONL and
 Content-Length framing and `--read-only` isolation.
 
 Works completely offline by default (building a deterministic multi-commit Python Git repo
@@ -30,18 +30,18 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from jepa_git.git import Repository
-from jepa_git.index import write_index
+from git_advisor.git import Repository
+from git_advisor.index import write_index
 
 
 class StdioMcpClient:
-    """Minimal JSON-RPC 2.0 client talking to `python -m jepa_git mcp-serve`."""
+    """Minimal JSON-RPC 2.0 client talking to `python -m git_advisor mcp-serve`."""
 
     def __init__(self, args: list[str], *, framing: str = "jsonl"):
         self.framing = framing
         self._next_id = 1
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "jepa_git", "mcp-serve", *args],
+            [sys.executable, "-m", "git_advisor", "mcp-serve", *args],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -249,7 +249,7 @@ def build_offline_benchmark_repo(root: Path) -> tuple[Path, Path]:
 
 
 def run_benchmark(include_oss: bool = False) -> dict:
-    tmp = Path(tempfile.mkdtemp(prefix="jepa_git_mcp_bench_"))
+    tmp = Path(tempfile.mkdtemp(prefix="git_advisor_mcp_bench_"))
     records: list[dict] = []
 
     def record(tool: str, case_id: str, passed: bool, ms: float, detail: str = "") -> None:
@@ -262,17 +262,17 @@ def run_benchmark(include_oss: bool = False) -> dict:
         # 1. JSONL framing + full read-write client
         client = StdioMcpClient([], framing="jsonl")
         try:
-            # jepa_list_indexes
-            res, ms = client.call_tool("jepa_list_indexes", {"root_dir": str(tmp)})
+            # git_advisor_list_indexes
+            res, ms = client.call_tool("git_advisor_list_indexes", {"root_dir": str(tmp)})
             found = any(Path(item["database"]).name == "demo_service.sqlite" for item in res.get("indexes", []))
-            record("jepa_list_indexes", "discover_temp_dir", found, ms, f"count={len(res.get('indexes', []))}")
+            record("git_advisor_list_indexes", "discover_temp_dir", found, ms, f"count={len(res.get('indexes', []))}")
 
-            # jepa_advise (auth + billing intents, compact LLM context)
+            # git_advisor_advise (auth + billing intents, compact LLM context)
             for cid, intent, expected in (
                 ("advise_auth", "fix token validation rule in login session", {"src/auth/tokens.py", "src/auth/session.py"}),
                 ("advise_billing", "fix negative line items in invoice receipt total", {"src/billing/invoice.py", "src/billing/receipt.py"}),
             ):
-                res, ms = client.call_tool("jepa_advise", {"database": db_str, "intent": intent, "llm_context": True})
+                res, ms = client.call_tool("git_advisor_advise", {"database": db_str, "intent": intent, "llm_context": True})
                 files = res.get("files", [])
                 top5 = [f["path"] for f in files[:5]]
                 hit = bool(set(top5) & expected)
@@ -280,56 +280,56 @@ def run_benchmark(include_oss: bool = False) -> dict:
                 tok = budget.get("compact_tokens_est", 0)
                 full_tok = budget.get("full_packet_tokens_est", tok)
                 red = round(100.0 * (1.0 - tok / max(1, full_tok)), 1)
-                record("jepa_advise", cid, hit and tok > 0, ms, f"top3={top5[:3]}, tokens={tok} (-{red}%)")
+                record("git_advisor_advise", cid, hit and tok > 0, ms, f"top3={top5[:3]}, tokens={tok} (-{red}%)")
 
-            # jepa_select_tests
+            # git_advisor_select_tests
             for cid, changed, expected_test in (
                 ("select_auth", ["src/auth/tokens.py"], "tests/test_auth.py"),
                 ("select_billing", ["src/billing/invoice.py"], "tests/test_billing.py"),
             ):
-                res, ms = client.call_tool("jepa_select_tests", {"database": db_str, "touched_files": changed})
+                res, ms = client.call_tool("git_advisor_select_tests", {"database": db_str, "touched_files": changed})
                 selected = [t["path"] for t in res.get("selected_tests", [])]
                 ok = bool(selected) and selected[0] == expected_test
-                record("jepa_select_tests", cid, ok, ms, f"selected={selected}")
+                record("git_advisor_select_tests", cid, ok, ms, f"selected={selected}")
 
-            # jepa_optimize_structure (full report + compact plan check)
-            res, ms = client.call_tool("jepa_optimize_structure", {"database": db_str, "llm_context": False})
+            # git_advisor_optimize_structure (full report + compact plan check)
+            res, ms = client.call_tool("git_advisor_optimize_structure", {"database": db_str, "llm_context": False})
             cands = res.get("candidates", [])
             dead = [c for c in cands if c.get("kind") == "dead_symbol" and "unused_legacy_token_migrator" in str(c)]
-            record("jepa_optimize_structure", "detect_dead_helper", bool(dead), ms, f"candidates={len(cands)}")
+            record("git_advisor_optimize_structure", "detect_dead_helper", bool(dead), ms, f"candidates={len(cands)}")
 
-            res_ctx, ms_ctx = client.call_tool("jepa_optimize_structure", {"database": db_str, "llm_context": True})
-            record("jepa_optimize_structure", "compact_llm_plan", "schema" in res_ctx, ms_ctx, f"schema={res_ctx.get('schema')}")
+            res_ctx, ms_ctx = client.call_tool("git_advisor_optimize_structure", {"database": db_str, "llm_context": True})
+            record("git_advisor_optimize_structure", "compact_llm_plan", "schema" in res_ctx, ms_ctx, f"schema={res_ctx.get('schema')}")
 
-            # jepa_verify_refactor: certified dead-code removal
+            # git_advisor_verify_refactor: certified dead-code removal
             cand_id = dead[0]["id"] if dead else "dead-1"
             test_argv = [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
-            res, ms = client.call_tool("jepa_verify_refactor", {
+            res, ms = client.call_tool("git_advisor_verify_refactor", {
                 "database": db_str, "candidate_id": cand_id, "test_cmd": test_argv,
             })
-            record("jepa_verify_refactor", "certify_dead_delete", res.get("verdict") == "CERTIFIED_SAFE", ms, f"verdict={res.get('verdict')}")
+            record("git_advisor_verify_refactor", "certify_dead_delete", res.get("verdict") == "CERTIFIED_SAFE", ms, f"verdict={res.get('verdict')}")
 
-            # jepa_verify_refactor: reject broken edit
-            res, ms = client.call_tool("jepa_verify_refactor", {
+            # git_advisor_verify_refactor: reject broken edit
+            res, ms = client.call_tool("git_advisor_verify_refactor", {
                 "database": db_str,
                 "edits": [{"path": "src/auth/tokens.py", "op": "replace", "old": "return len(cleaned) >= 7", "new": "return False # broken"}],
                 "test_cmd": test_argv,
             })
-            record("jepa_verify_refactor", "reject_broken_edit", res.get("verdict") == "REJECTED_TESTS_FAILED", ms, f"verdict={res.get('verdict')}")
+            record("git_advisor_verify_refactor", "reject_broken_edit", res.get("verdict") == "REJECTED_TESTS_FAILED", ms, f"verdict={res.get('verdict')}")
 
-            # jepa_verify_refactor: reject syntax error
-            res, ms = client.call_tool("jepa_verify_refactor", {
+            # git_advisor_verify_refactor: reject syntax error
+            res, ms = client.call_tool("git_advisor_verify_refactor", {
                 "database": db_str,
                 "edits": [{"path": "src/auth/tokens.py", "op": "write", "content": "def broken(:\n    pass\n"}],
             })
-            record("jepa_verify_refactor", "reject_syntax_error", res.get("verdict") == "REJECTED_SYNTAX_ERROR", ms, f"verdict={res.get('verdict')}")
+            record("git_advisor_verify_refactor", "reject_syntax_error", res.get("verdict") == "REJECTED_SYNTAX_ERROR", ms, f"verdict={res.get('verdict')}")
 
-            # jepa_agent_loop: deterministic certified cleanup
-            res, ms = client.call_tool("jepa_agent_loop", {
+            # git_advisor_agent_loop: deterministic certified cleanup
+            res, ms = client.call_tool("git_advisor_agent_loop", {
                 "database": db_str, "candidate_id": cand_id, "test_cmd": test_argv, "record": False,
             })
             ok = res.get("final_verdict") == "CERTIFIED_SAFE" and bool(res.get("certified_edits"))
-            record("jepa_agent_loop", "deterministic_dead_cleanup", ok, ms, f"verdict={res.get('final_verdict')}")
+            record("git_advisor_agent_loop", "deterministic_dead_cleanup", ok, ms, f"verdict={res.get('final_verdict')}")
         finally:
             client.close()
 
@@ -340,7 +340,7 @@ def run_benchmark(include_oss: bool = False) -> dict:
             tools_resp = ro_client.request("tools/list", {})
             ms = (time.perf_counter() - t0) * 1000.0
             names = {t["name"] for t in tools_resp.get("result", {}).get("tools", [])}
-            ro_ok = "jepa_advise" in names and "jepa_verify_refactor" not in names and "jepa_agent_loop" not in names
+            ro_ok = "git_advisor_advise" in names and "git_advisor_verify_refactor" not in names and "git_advisor_agent_loop" not in names
             record("protocol", "content_length_and_readonly", ro_ok, ms, f"tools={sorted(names)}")
         finally:
             ro_client.close()
@@ -356,15 +356,15 @@ def run_benchmark(include_oss: bool = False) -> dict:
             write_index(oss_db, Repository(oss_repo), "HEAD", 35, None, ())
             oss_client = StdioMcpClient(["--read-only"], framing="jsonl")
             try:
-                res, ms = oss_client.call_tool("jepa_advise", {
+                res, ms = oss_client.call_tool("git_advisor_advise", {
                     "database": str(oss_db), "intent": "fix option prompt handling in core", "llm_context": True,
                 })
                 files = res.get("files", [])
                 top5 = [f["path"] for f in files[:5]]
-                record("jepa_advise", "oss_click_advise", bool(top5), ms, f"top3={top5[:3]}")
+                record("git_advisor_advise", "oss_click_advise", bool(top5), ms, f"top3={top5[:3]}")
 
-                res, ms = oss_client.call_tool("jepa_optimize_structure", {"database": str(oss_db), "llm_context": True})
-                record("jepa_optimize_structure", "oss_click_audit", "schema" in res, ms, f"schema={res.get('schema')}")
+                res, ms = oss_client.call_tool("git_advisor_optimize_structure", {"database": str(oss_db), "llm_context": True})
+                record("git_advisor_optimize_structure", "oss_click_audit", "schema" in res, ms, f"schema={res.get('schema')}")
             finally:
                 oss_client.close()
 
@@ -385,7 +385,7 @@ def run_benchmark(include_oss: bool = False) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Reproducible live stdio MCP benchmark for jepa-git.")
+    parser = argparse.ArgumentParser(description="Reproducible live stdio MCP benchmark for git-advisor.")
     parser.add_argument("--oss", action="store_true", help="Also clone & benchmark public OSS repo (pallets/click).")
     parser.add_argument("--output", type=Path, default=None, help="Optional JSON output path.")
     args = parser.parse_args(argv)

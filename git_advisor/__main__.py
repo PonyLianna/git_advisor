@@ -29,7 +29,7 @@ def nonnegative(value: str) -> int:
 
 
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="python -m jepa_git", description="Inspect Git architecture and its history.")
+    parser = argparse.ArgumentParser(prog="python -m git_advisor", description="Inspect Git architecture and its history.")
     parser.add_argument("--db", type=Path, default=Path(".jepa.sqlite"), help="local SQLite index")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -330,7 +330,7 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     loop_cmd.add_argument("--record", action="store_true", help="persist final verification into jepa_verifications SQLite table")
     loop_cmd.add_argument("--output", type=Path, help="save the signed loop report as JSON")
 
-    mcp_cmd = commands.add_parser("mcp-serve", help="start a zero-dependency stdio MCP server exposing jepa_git tools to coding agents")
+    mcp_cmd = commands.add_parser("mcp-serve", help="start a zero-dependency stdio MCP server exposing git_advisor tools to coding agents")
     mcp_cmd.add_argument("--scope", default=".", help="default repository-relative scope for tool calls")
     mcp_cmd.add_argument("--read-only", action="store_true", help="expose only read-only planning tools (disable sandboxed test execution)")
 
@@ -938,7 +938,7 @@ def main(argv: list[str] | None = None) -> int:
                         "final_verdict": result["final_verdict"],
                     }
     except (OSError, ValueError, sqlite3.Error) as error:
-        print(f"jepa_git: {error}", file=sys.stderr)
+        print(f"git_advisor: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
     return 0

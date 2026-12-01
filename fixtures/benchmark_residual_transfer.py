@@ -11,12 +11,12 @@ from pathlib import Path
 from statistics import mean, median_low
 
 from fixtures.benchmark_reuse_retrieval import PROJECTS
-from jepa_git.extract import Extractor
-from jepa_git.git import Repository, TreeEntry, decode
-from jepa_git.graph import Graph
-from jepa_git.graph_actions import Endpoint, NodeOperation, Operation, delta_footprint, footprint, parse_operation, project, residual_history, score
-from jepa_git.prospective import write_record
-from jepa_git.structure_embedding import coordinates, displacement
+from git_advisor.extract import Extractor
+from git_advisor.git import Repository, TreeEntry, decode
+from git_advisor.graph import Graph
+from git_advisor.graph_actions import Endpoint, NodeOperation, Operation, delta_footprint, footprint, parse_operation, project, residual_history, score
+from git_advisor.prospective import write_record
+from git_advisor.structure_embedding import coordinates, displacement
 
 
 SCHEMA = "residual-transfer-v1"
@@ -275,7 +275,7 @@ def grade(output: Path) -> None:
 
 def archived_transfer(output: Path, archive: Path) -> None:
     from fixtures.benchmark_declared_forecasts import CLICK, PACKET, QEP
-    from jepa_git.prospective import timestamp
+    from git_advisor.prospective import timestamp
 
     training, train_sha = read(output / "training.json")
     requests, _ = read(output / "requests.json")

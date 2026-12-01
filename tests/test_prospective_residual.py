@@ -2,7 +2,7 @@ import unittest
 
 from fixtures.benchmark_llm_pairs import added_architecture_findings, forecast_stratum
 from fixtures.verify_prospective_residual import transfer_comparison
-from jepa_git.graph import Graph
+from git_advisor.graph import Graph
 
 
 def plan(name, declared, residual):

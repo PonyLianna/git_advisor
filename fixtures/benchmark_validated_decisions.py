@@ -15,9 +15,9 @@ from fixtures.benchmark_llm_pairs import api, chat_request, model_identity, now
 from fixtures.release_demo import commit_fixture, git
 from fixtures.verify_llm_graph_evidence import GPU_OPTIONS
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.git import Repository, decode
-from jepa_git.graph_actions import observed_call_cycles
-from jepa_git.llm_review import read, save
+from git_advisor.git import Repository, decode
+from git_advisor.graph_actions import observed_call_cycles
+from git_advisor.llm_review import read, save
 
 
 ARMS = ("source", "graph")

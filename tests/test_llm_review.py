@@ -6,9 +6,9 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from jepa_git.__main__ import main
-from jepa_git.llm_review import make_context, read, save, verified_context, verify_response
-from jepa_git.planning import PlanningLog
+from git_advisor.__main__ import main
+from git_advisor.llm_review import make_context, read, save, verified_context, verify_response
+from git_advisor.planning import PlanningLog
 
 
 def fixture_packet():

@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from jepa_git.jepa import fit
+from git_advisor.jepa import fit
 
 
 HORIZONS = (1, 5, 20)

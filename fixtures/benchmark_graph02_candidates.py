@@ -15,8 +15,8 @@ from fixtures.benchmark_residual_transfer import read
 from fixtures.benchmark_signed_impact import ROLE_DIMENSIONS, base_graph, neighborhoods
 from fixtures.replay_impact_paths import (FEATURES, SEEDS, TOP_K, example, fit_ranker, histories, inputs, module_state,
                                          path_evidence, state_vectors, training_batch)
-from jepa_git.dependency_paths import adjacency, distances_and_paths
-from jepa_git.llm_review import save
+from git_advisor.dependency_paths import adjacency, distances_and_paths
+from git_advisor.llm_review import save
 
 
 SCHEMA = "graph02-role-message-replay-v1"

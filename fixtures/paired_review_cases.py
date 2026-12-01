@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 from fixtures.release_demo import commit_fixture
-from jepa_git.extract import Extractor
-from jepa_git.graph_actions import Endpoint, NodeOperation, Operation
+from git_advisor.extract import Extractor
+from git_advisor.graph_actions import Endpoint, NodeOperation, Operation
 
 
 FAMILIES = ("direct_cycle", "transitive_cycle", "new_import", "keyword_binding", "preserve_data", "smaller_change", "viable_tie")

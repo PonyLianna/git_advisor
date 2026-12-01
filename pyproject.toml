@@ -3,9 +3,9 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jepa-git"
+name = "git-advisor"
 version = "0.1.0"
-description = "Local pre-change advisor, structural refactor verifier, targeted test selector, and MCP server built on Git architecture graphs"
+description = "A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP server)"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
@@ -34,11 +34,11 @@ Repository = "https://github.com/PonyLianna/git_advisor"
 Issues = "https://github.com/PonyLianna/git_advisor/issues"
 
 [project.scripts]
-jepa-git = "jepa_git.__main__:main"
+git-advisor = "git_advisor.__main__:main"
 
 [tool.setuptools]
-packages = ["jepa_git", "jepa_git.advisor"]
+packages = ["git_advisor", "git_advisor.advisor"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-jepa_git = ["*.cjs", "web/*.css", "web/*.html", "web/*.js"]
+git_advisor = ["*.cjs", "web/*.css", "web/*.html", "web/*.js"]

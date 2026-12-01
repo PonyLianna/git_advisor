@@ -2,9 +2,9 @@ import unittest
 
 import numpy as np
 
-from jepa_git.advisor import (RISK_FEATURE_NAMES, CommitRiskModel, bayesian_risk_estimate,
+from git_advisor.advisor import (RISK_FEATURE_NAMES, CommitRiskModel, bayesian_risk_estimate,
                               pack_llm_context, render_prompt_text, shift_aware_risk)
-from jepa_git.advisor.risk_model import auprc, auroc, evaluate_predictions
+from git_advisor.advisor.risk_model import auprc, auroc, evaluate_predictions
 
 
 class RiskModelTests(unittest.TestCase):

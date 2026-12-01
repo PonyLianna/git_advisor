@@ -1,12 +1,13 @@
-"""Zero-dependency Model Context Protocol (MCP) stdio server for the jepa_git Software World Model.
+"""Zero-dependency Model Context Protocol (MCP) stdio server for the git_advisor Software World Model.
 
-Exposes 5 structured tools over JSON-RPC 2.0 stdio (supporting both newline-delimited JSON and
+Exposes 6 structured tools over JSON-RPC 2.0 stdio (supporting both newline-delimited JSON and
 Content-Length framing):
-  - `jepa_advise`              (read-only)  Pre-change impact, risk, and compact LLM context forecast
-  - `jepa_optimize_structure`  (read-only)  Structure-optimization v2 (AST clones, dead code, moves, cycles)
-  - `jepa_select_tests`        (read-only)  Multi-signal targeted regression test selection
-  - `jepa_verify_refactor`     (sandboxed)  Isolated `git archive` worktree verifier + live graph delta
-  - `jepa_agent_loop`          (sandboxed)  Bounded Propose -> Verify -> Refine loop emitting CERTIFIED_SAFE edits
+  - `git_advisor_list_indexes`        (read-only)  Discover local SQLite indexes under a directory
+  - `git_advisor_advise`              (read-only)  Pre-change impact, risk, and compact LLM context forecast
+  - `git_advisor_optimize_structure`  (read-only)  Structure-optimization v2 (AST clones, dead code, moves, cycles)
+  - `git_advisor_select_tests`        (read-only)  Multi-signal targeted regression test selection
+  - `git_advisor_verify_refactor`     (sandboxed)  Isolated `git archive` worktree verifier + live graph delta
+  - `git_advisor_agent_loop`          (sandboxed)  Bounded Propose -> Verify -> Refine loop emitting CERTIFIED_SAFE edits
 """
 
 from contextlib import closing
@@ -26,12 +27,12 @@ from .verifier import record_verification, verify_refactor
 
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "jepa-git", "version": "1.0.0"}
+SERVER_INFO = {"name": "git-advisor", "version": "0.1.0"}
 
 READ_ONLY_TOOL_SCHEMAS = [
     {
-        "name": "jepa_list_indexes",
-        "description": "List available jepa_git SQLite indexes under a directory (with repo source, snapshot count, and tip SHA) so you can pass any index to the other tools via `database`.",
+        "name": "git_advisor_list_indexes",
+        "description": "List available git_advisor SQLite indexes under a directory (with repo source, snapshot count, and tip SHA) so you can pass any index to the other tools via `database`.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -41,12 +42,12 @@ READ_ONLY_TOOL_SCHEMAS = [
         },
     },
     {
-        "name": "jepa_advise",
+        "name": "git_advisor_advise",
         "description": "Forecast affected files, blast radius, and shift-aware regression risk from a natural-language change intent.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "database": {"type": "string", "description": "Optional path to a jepa_git .sqlite index (overrides server default --db)."},
+                "database": {"type": "string", "description": "Optional path to a git_advisor .sqlite index (overrides server default --db)."},
                 "intent": {"type": "string", "description": "Natural-language description of the planned change or issue."},
                 "scope": {"type": "string", "description": "Repository-relative directory scope (default '.')."},
                 "revision": {"type": "string", "description": "Optional base commit SHA or prefix."},
@@ -58,12 +59,12 @@ READ_ONLY_TOOL_SCHEMAS = [
         },
     },
     {
-        "name": "jepa_optimize_structure",
+        "name": "git_advisor_optimize_structure",
         "description": "Detect AST-body code clones, unreferenced dead functions, misplaced files, and import cycles, ranked by risk-adjusted utility.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "database": {"type": "string", "description": "Optional path to a jepa_git .sqlite index (overrides server default --db)."},
+                "database": {"type": "string", "description": "Optional path to a git_advisor .sqlite index (overrides server default --db)."},
                 "scope": {"type": "string", "description": "Repository-relative directory scope (default '.')."},
                 "revision": {"type": "string", "description": "Optional base commit SHA or prefix."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 30, "description": "Max ranked candidates (default 10)."},
@@ -72,12 +73,12 @@ READ_ONLY_TOOL_SCHEMAS = [
         },
     },
     {
-        "name": "jepa_select_tests",
+        "name": "git_advisor_select_tests",
         "description": "Select minimal targeted regression test files covering touched files, symbols, or an optimize-structure candidate ID.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "database": {"type": "string", "description": "Optional path to a jepa_git .sqlite index (overrides server default --db)."},
+                "database": {"type": "string", "description": "Optional path to a git_advisor .sqlite index (overrides server default --db)."},
                 "touched_files": {"type": "array", "items": {"type": "string"}, "description": "Touched source file paths."},
                 "touched_symbols": {"type": "array", "items": {"type": "string"}, "description": "Touched symbol names."},
                 "candidate_id": {"type": "string", "description": "Optional optimize-structure candidate ID (e.g. dead-1, dedup-2)."},
@@ -91,12 +92,12 @@ READ_ONLY_TOOL_SCHEMAS = [
 
 EXEC_TOOL_SCHEMAS = [
     {
-        "name": "jepa_verify_refactor",
+        "name": "git_advisor_verify_refactor",
         "description": "Verify proposed refactoring edits in a clean isolated git-archive checkout against targeted tests and live dependency graph deltas.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "database": {"type": "string", "description": "Optional path to a jepa_git .sqlite index (overrides server default --db)."},
+                "database": {"type": "string", "description": "Optional path to a git_advisor .sqlite index (overrides server default --db)."},
                 "candidate_id": {"type": "string", "description": "Optional optimize-structure candidate ID (auto-generates edits for dead_symbol/misplaced_file)."},
                 "edits": {
                     "type": "array",
@@ -113,12 +114,12 @@ EXEC_TOOL_SCHEMAS = [
         },
     },
     {
-        "name": "jepa_agent_loop",
+        "name": "git_advisor_agent_loop",
         "description": "Run a bounded Propose -> Verify -> Refine loop on a structural candidate and return edits ONLY if CERTIFIED_SAFE.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "database": {"type": "string", "description": "Optional path to a jepa_git .sqlite index (overrides server default --db)."},
+                "database": {"type": "string", "description": "Optional path to a git_advisor .sqlite index (overrides server default --db)."},
                 "candidate_id": {"type": "string", "description": "Optional candidate ID (defaults to top unverified Pareto candidate)."},
                 "scope": {"type": "string", "description": "Repository-relative scope."},
                 "revision": {"type": "string", "description": "Optional base commit SHA or prefix."},
@@ -157,7 +158,7 @@ def _inspect_sqlite_index(path: Path) -> dict | None:
 
 
 class McpServer:
-    """Stateless JSON-RPC 2.0 handler for jepa_git MCP tools (supports per-call `database` switching)."""
+    """Stateless JSON-RPC 2.0 handler for git_advisor MCP tools (supports per-call `database` switching)."""
 
     def __init__(self, database: Path | None = None, *, default_scope: str = ".", read_only: bool = False):
         self.database = Path(database) if database is not None else None
@@ -176,7 +177,7 @@ class McpServer:
         elif self.database is not None:
             db = self.database
         else:
-            raise ValueError("No default --db configured; pass `database` pointing to a jepa_git .sqlite index (or call jepa_list_indexes).")
+            raise ValueError("No default --db configured; pass `database` pointing to a git_advisor .sqlite index (or call git_advisor_list_indexes).")
         if not db.is_file():
             raise ValueError(f"SQLite index not found: {db}")
         return db
@@ -190,7 +191,7 @@ class McpServer:
     def call_tool(self, name: str, arguments: dict) -> dict:
         args = arguments if isinstance(arguments, dict) else {}
 
-        if name == "jepa_list_indexes":
+        if name == "git_advisor_list_indexes":
             root = Path(str(args.get("root_dir") or ".")).resolve()
             if not root.is_dir():
                 raise ValueError(f"Directory not found: {root}")
@@ -213,10 +214,10 @@ class McpServer:
         scope = repo_path(args.get("scope", self.default_scope))
         revision = args.get("revision")
 
-        if name == "jepa_advise":
+        if name == "git_advisor_advise":
             intent = str(args.get("intent", "")).strip()
             if not intent:
-                raise ValueError("jepa_advise requires a non-empty 'intent'.")
+                raise ValueError("git_advisor_advise requires a non-empty 'intent'.")
             llm_ctx = bool(args.get("llm_context", True))
             with closing(self._open_ro(db)) as conn:
                 res = advise(
@@ -230,7 +231,7 @@ class McpServer:
                 )
             return res["llm_context"] if llm_ctx else res
 
-        if name == "jepa_optimize_structure":
+        if name == "git_advisor_optimize_structure":
             llm_ctx = bool(args.get("llm_context", True))
             with closing(self._open_ro(db)) as conn:
                 res = optimize_structure(
@@ -242,7 +243,7 @@ class McpServer:
                 )
             return res["llm_context"] if llm_ctx else res
 
-        if name == "jepa_select_tests":
+        if name == "git_advisor_select_tests":
             with closing(self._open_ro(db)) as conn:
                 return select_tests(
                     Index(conn),
@@ -255,13 +256,13 @@ class McpServer:
                     limit=int(args.get("limit", 5)),
                 )
 
-        if name in {"jepa_verify_refactor", "jepa_agent_loop"}:
+        if name in {"git_advisor_verify_refactor", "git_advisor_agent_loop"}:
             if self.read_only:
                 raise ValueError(f"Tool {name!r} is disabled because the MCP server was started with --read-only.")
             test_cmd = args.get("test_cmd")
             if test_cmd is not None and (not isinstance(test_cmd, list) or not all(isinstance(x, str) and x for x in test_cmd)):
                 raise ValueError("test_cmd must be a non-empty list of strings.")
-            if name == "jepa_verify_refactor":
+            if name == "git_advisor_verify_refactor":
                 with closing(self._open_ro(db)) as conn:
                     res = verify_refactor(
                         Index(conn),

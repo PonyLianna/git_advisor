@@ -7,7 +7,7 @@ import time
 import unittest
 from urllib.request import Request, urlopen
 
-from jepa_git.viewer import Viewer
+from git_advisor.viewer import Viewer
 
 
 class ViewerConnectionTests(unittest.TestCase):

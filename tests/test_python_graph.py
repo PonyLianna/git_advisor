@@ -1,8 +1,8 @@
 import ast
 import unittest
 
-from jepa_git.graph import Graph
-from jepa_git.python_graph import PythonGraph
+from git_advisor.graph import Graph
+from git_advisor.python_graph import PythonGraph
 
 
 def links(sources: dict) -> set[tuple]:

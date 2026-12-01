@@ -9,9 +9,9 @@ from pathlib import Path
 
 from fixtures.benchmark_llm_pairs import added_architecture_findings, decision_summary, forecast_summary, registration
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.git import Repository, decode
-from jepa_git.graph_actions import parse_operation, score
-from jepa_git.llm_review import read, save
+from git_advisor.git import Repository, decode
+from git_advisor.graph_actions import parse_operation, score
+from git_advisor.llm_review import read, save
 
 
 FLASK_JSON = "src/flask/json/__init__.py"

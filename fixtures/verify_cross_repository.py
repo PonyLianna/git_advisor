@@ -14,10 +14,10 @@ from types import SimpleNamespace
 
 from fixtures.replay_collateral import capture, score
 from fixtures.replay_local_jepa import Timeline
-from jepa_git.git import Repository
-from jepa_git.index import write_index
-from jepa_git.native_graph import NativeGraph, walk
-from jepa_git.prospective import write_record
+from git_advisor.git import Repository
+from git_advisor.index import write_index
+from git_advisor.native_graph import NativeGraph, walk
+from git_advisor.prospective import write_record
 
 
 PROJECTS = {

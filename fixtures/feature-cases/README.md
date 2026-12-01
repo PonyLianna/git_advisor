@@ -9,9 +9,9 @@ The FastAPI pagination case cites an earlier pagination request as related evide
 Use the pinned pilot indexes and install `requirements-jepa.txt` in the Python environment. The Linux and FOnline databases were indexed with `requirements-native.txt` enabled.
 
 ```powershell
-python -m jepa_git --db .pilot/fastapi-benchmark.sqlite benchmark-plans fixtures/feature-cases/fastapi.json --plans fixtures/feature-cases/fastapi-training.json --output .pilot/feature-fastapi-structured.json
-python -m jepa_git --db .pilot/linux-leds.sqlite benchmark-plans fixtures/feature-cases/linux-leds.json --plans fixtures/feature-cases/linux-leds-training.json --scope drivers/leds --output .pilot/feature-linux-leds-structured.json
-python -m jepa_git --db .pilot/fonline-native.sqlite benchmark-plans fixtures/feature-cases/fonline.json --plans fixtures/feature-cases/fonline-training.json --output .pilot/feature-fonline-structured.json
+python -m git_advisor --db .pilot/fastapi-benchmark.sqlite benchmark-plans fixtures/feature-cases/fastapi.json --plans fixtures/feature-cases/fastapi-training.json --output .pilot/feature-fastapi-structured.json
+python -m git_advisor --db .pilot/linux-leds.sqlite benchmark-plans fixtures/feature-cases/linux-leds.json --plans fixtures/feature-cases/linux-leds-training.json --scope drivers/leds --output .pilot/feature-linux-leds-structured.json
+python -m git_advisor --db .pilot/fonline-native.sqlite benchmark-plans fixtures/feature-cases/fonline.json --plans fixtures/feature-cases/fonline-training.json --output .pilot/feature-fonline-structured.json
 ```
 
 Repeat each command without `--plans` to run the commit-subject control. Give its output a separate path. Each replay freezes predictor weights at the earliest case's base. The historical controls use the history preceding each case. The observed revision must be the direct successor of its base. Supplied training actions must land by the training cutoff. The command fits the predictor in memory and can save a JSON report.

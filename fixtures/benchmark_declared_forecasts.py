@@ -9,9 +9,9 @@ from pathlib import Path, PurePosixPath
 import sqlite3
 from statistics import mean
 
-from jepa_git.graph_actions import Endpoint, NodeOperation, Operation, endpoints, footprint, parse_operation, project, score
-from jepa_git.index import Index
-from jepa_git.prospective import InsufficientForecastHistory, forecast_many, timestamp, write_record
+from git_advisor.graph_actions import Endpoint, NodeOperation, Operation, endpoints, footprint, parse_operation, project, score
+from git_advisor.index import Index
+from git_advisor.prospective import InsufficientForecastHistory, forecast_many, timestamp, write_record
 
 
 PILOT = Path(".pilot")

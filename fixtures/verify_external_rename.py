@@ -14,8 +14,8 @@ from fixtures.collateral_edges import Endpoint, Operation, assess
 from fixtures.replay_collateral import declarations
 from fixtures.verify_action_direction import action_rankings, index_backend, load_graph
 from fixtures.verify_cross_repository import now
-from jepa_git.git import Repository
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.git import Repository
+from git_advisor.prospective import timestamp, write_record
 
 
 BASE = "08b803cf32ceb2ae6a772c62d5da42757a897d44"

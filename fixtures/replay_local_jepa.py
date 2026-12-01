@@ -13,9 +13,9 @@ import numpy as np
 import torch
 
 from fixtures.local_jepa import EPOCHS, SEEDS, Label, Request, observed, request, run_models
-from jepa_git.index import Index
-from jepa_git.placement import under
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.index import Index
+from git_advisor.placement import under
+from git_advisor.prospective import timestamp, write_record
 
 
 @dataclass(frozen=True)

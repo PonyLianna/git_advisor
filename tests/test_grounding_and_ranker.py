@@ -7,10 +7,10 @@ import unittest
 
 import numpy as np
 
-from jepa_git.git import Repository
-from jepa_git.grounding import CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
-from jepa_git.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix
-from jepa_git.index import Index, write_index
+from git_advisor.git import Repository
+from git_advisor.grounding import CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
+from git_advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix
+from git_advisor.index import Index, write_index
 
 
 def _git(repo: Path, *args: str) -> str:

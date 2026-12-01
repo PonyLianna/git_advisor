@@ -15,9 +15,9 @@ import torch
 
 from fixtures.temporal_models import (Coordinates, EPOCHS, HORIZONS, LOOKBACK, SEEDS, Whitening, baselines,
                                       motif_space, train_jepa)
-from jepa_git.jepa import TEXT_DIMENSIONS, hashed
-from jepa_git.project_space import words
-from jepa_git.prospective import write_record
+from git_advisor.jepa import TEXT_DIMENSIONS, hashed
+from git_advisor.project_space import words
+from git_advisor.prospective import write_record
 
 
 FAMILY = {"cataclysm-bn": "cataclysm", "cataclysm-dda": "cataclysm"}

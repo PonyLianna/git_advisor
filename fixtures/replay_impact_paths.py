@@ -18,12 +18,12 @@ from fixtures.local_jepa import SEEDS, infer_anchors
 from fixtures.replay_collateral import declarations
 from fixtures.replay_local_jepa import Timeline
 from fixtures.replay_python_transfer import ArchivedHistory, GitHistory, paired_interval, python_graph
-from jepa_git.dependency_paths import Hop, adjacency as file_adjacency, distances_and_paths
-from jepa_git.graph import Graph
-from jepa_git.index import Index
-from jepa_git.jepa import hashed
-from jepa_git.project_space import words
-from jepa_git.prospective import timestamp, write_record
+from git_advisor.dependency_paths import Hop, adjacency as file_adjacency, distances_and_paths
+from git_advisor.graph import Graph
+from git_advisor.index import Index
+from git_advisor.jepa import hashed
+from git_advisor.project_space import words
+from git_advisor.prospective import timestamp, write_record
 
 
 KINDS = ("file", "function", "class", "table", "endpoint")

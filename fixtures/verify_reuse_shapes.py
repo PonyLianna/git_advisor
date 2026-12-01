@@ -8,8 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from fixtures.replay_reuse_reasoning import CALL_PLANS, TASKS
-from jepa_git.git import Repository
-from jepa_git.reuse_contract import check_invocation, check_return_shape
+from git_advisor.git import Repository
+from git_advisor.reuse_contract import check_invocation, check_return_shape
 
 
 CLICK_BASE = "08b803cf32ceb2ae6a772c62d5da42757a897d44"

@@ -13,13 +13,13 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.dependency_paths import adjacency
-from jepa_git.git import Repository, decode
-from jepa_git.graph_actions import parse_operation, projected_call_cycles
-from jepa_git.llm_review import json_bytes, read, save
-from jepa_git.planning import impact_paths
-from jepa_git.reuse import ReusePlan, shortlist
-from jepa_git.reuse_catalog import scan_catalog
+from git_advisor.dependency_paths import adjacency
+from git_advisor.git import Repository, decode
+from git_advisor.graph_actions import parse_operation, projected_call_cycles
+from git_advisor.llm_review import json_bytes, read, save
+from git_advisor.planning import impact_paths
+from git_advisor.reuse import ReusePlan, shortlist
+from git_advisor.reuse_catalog import scan_catalog
 
 
 ARMS = ("source", "graph", "history")

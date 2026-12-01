@@ -13,11 +13,11 @@ import subprocess
 import sys
 from time import monotonic, sleep, time
 
-from jepa_git import paired, prospective
-from jepa_git.git import Repository, decode
-from jepa_git.graph import graph_delta
-from jepa_git.index import Index, write_index
-from jepa_git.planning import PlanningLog
+from git_advisor import paired, prospective
+from git_advisor.git import Repository, decode
+from git_advisor.graph import graph_delta
+from git_advisor.index import Index, write_index
+from git_advisor.planning import PlanningLog
 
 
 BASE = "af086764b3615706f278f79273e86df682338108"

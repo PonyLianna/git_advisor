@@ -10,11 +10,11 @@ import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 
-from jepa_git.__main__ import main
-from jepa_git.advisor import LLM_PLAN_SCHEMA, STRUCTURE_OPT_SCHEMA, optimize_structure
-from jepa_git.git import Repository
-from jepa_git.index import Index, write_index
-from jepa_git.viewer import Viewer
+from git_advisor.__main__ import main
+from git_advisor.advisor import LLM_PLAN_SCHEMA, STRUCTURE_OPT_SCHEMA, optimize_structure
+from git_advisor.git import Repository
+from git_advisor.index import Index, write_index
+from git_advisor.viewer import Viewer
 
 
 def _git(repo: Path, *args: str) -> str:

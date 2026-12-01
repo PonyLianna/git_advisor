@@ -13,11 +13,11 @@ from torch.nn import functional as F
 from fixtures.benchmark_residual_transfer import CUTOFF, PROJECTS, counts, history, pair_graphs, read, signed_counts
 from fixtures.local_jepa import EMA, SEEDS, LocalJEPA, local_state
 from fixtures.temporal_models import effective_rank, tensor
-from jepa_git.extract import Extractor
-from jepa_git.git import Repository
-from jepa_git.graph_actions import footprint, parse_operation
-from jepa_git.llm_review import save
-from jepa_git.prospective import timestamp
+from git_advisor.extract import Extractor
+from git_advisor.git import Repository
+from git_advisor.graph_actions import footprint, parse_operation
+from git_advisor.llm_review import save
+from git_advisor.prospective import timestamp
 
 
 METHOD = "local-temporal-jepa-residual-v1"

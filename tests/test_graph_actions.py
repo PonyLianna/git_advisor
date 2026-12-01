@@ -6,10 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from jepa_git.graph import Graph
-from jepa_git.graph_actions import (Endpoint, NodeOperation, Operation, delta_footprint, footprint, parse_operation,
+from git_advisor.graph import Graph
+from git_advisor.graph_actions import (Endpoint, NodeOperation, Operation, delta_footprint, footprint, parse_operation,
                                     parse_operations, project, projected_call_cycles, residual_history, score)
-from jepa_git.structure_embedding import coordinates, displacement
+from git_advisor.structure_embedding import coordinates, displacement
 
 
 class GraphActionTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class GraphActionTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("numpy"), "requires the optional benchmark dependencies")
     def test_residual_replay_excludes_the_target_repository_from_transfer(self):
         from fixtures.benchmark_residual_transfer import replay
-        from jepa_git.prospective import write_record
+        from git_advisor.prospective import write_record
 
         shape = [["add", "edge", "CALLS", 1]]
         request = {"id": "held-out", "family": "flask", "primary_action": "add_call", "footprint": shape,

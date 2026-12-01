@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from jepa_git.calibration import LogCQRHurdle, abstention_status, fit_log_cqr_hurdle
+from git_advisor.calibration import LogCQRHurdle, abstention_status, fit_log_cqr_hurdle
 
 
 class CalibrationTests(unittest.TestCase):

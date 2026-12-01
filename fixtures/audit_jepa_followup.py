@@ -11,7 +11,7 @@ import numpy as np
 from fixtures.benchmark_impact_budget import score
 from fixtures.replay_temporal import lock_cohort
 from fixtures.temporal_models import motif_space
-from jepa_git.llm_review import read, save
+from git_advisor.llm_review import read, save
 
 
 def file_digest(path: Path) -> str:

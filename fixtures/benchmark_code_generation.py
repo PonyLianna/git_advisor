@@ -14,9 +14,9 @@ from fixtures.paired_review_cases import indexed
 from fixtures.release_demo import commit_fixture
 from fixtures.verify_llm_graph_evidence import GPU_OPTIONS
 from fixtures.verify_prospective_residual import graph_at, graph_hash
-from jepa_git.git import Repository, decode
-from jepa_git.llm_review import json_bytes, read, save
-from jepa_git.local_model import TEXT, array_schema, object_schema
+from git_advisor.git import Repository, decode
+from git_advisor.llm_review import json_bytes, read, save
+from git_advisor.local_model import TEXT, array_schema, object_schema
 
 
 STUDY = "paired-code-generation-v1"

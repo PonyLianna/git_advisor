@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 from fixtures.pilot_repo import build
-from jepa_git.llm_review import save
+from git_advisor.llm_review import save
 
 
 def git(path: Path, *arguments: str) -> str:

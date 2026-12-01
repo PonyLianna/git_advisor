@@ -2,9 +2,9 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from jepa_git.direction import Change, action_tag, estimate, footprint, parse_plan
-from jepa_git.graph import Graph
-from jepa_git.native_graph import NativeGraph
+from git_advisor.direction import Change, action_tag, estimate, footprint, parse_plan
+from git_advisor.graph import Graph
+from git_advisor.native_graph import NativeGraph
 
 
 class DirectionTests(unittest.TestCase):
@@ -140,7 +140,7 @@ class DirectionTests(unittest.TestCase):
     def test_hurdle_interval_window_does_not_refit_the_gate_or_point_forecast(self):
         import numpy as np
 
-        from jepa_git.impact_hurdle import fit_hurdle
+        from git_advisor.impact_hurdle import fit_hurdle
 
         subjects = ["docs wording" if i % 2 else "add service adapter" for i in range(50)]
         counts = np.zeros((50, 2, 2))
@@ -156,8 +156,8 @@ class DirectionTests(unittest.TestCase):
         self.assertEqual(stressed["size_interval"][1], 100)
 
     def test_exact_structure_distinguishes_a_same_type_rewire(self):
-        from jepa_git.graph import embed
-        from jepa_git.structure_embedding import coordinates, displacement, movement, orientation
+        from git_advisor.graph import embed
+        from git_advisor.structure_embedding import coordinates, displacement, movement, orientation
 
         before = Graph()
         for name in ("source", "alpha", "beta"):
@@ -174,8 +174,8 @@ class DirectionTests(unittest.TestCase):
         self.assertIsNone(orientation({}, delta)["angle_degrees"])
 
     def test_structural_benchmark_distinguishes_equal_motif_directions(self):
-        from jepa_git.graph import DIMENSIONS
-        from jepa_git.structure_benchmark import Step, coverage, find_origins
+        from git_advisor.graph import DIMENSIONS
+        from git_advisor.structure_benchmark import Step, coverage, find_origins
 
         left = ("node", "function", "module:alpha")
         right = ("node", "function", "module:beta")
@@ -204,7 +204,7 @@ class DirectionTests(unittest.TestCase):
     def test_replay_freezes_reference_and_reports_a_complete_return(self):
         import numpy as np
 
-        from jepa_git.anomaly import compare_followup, departure, references
+        from git_advisor.anomaly import compare_followup, departure, references
 
         values = np.array([[0., 0.], [1., 0.], [2., 0.], [3., 0.], [3., 5.], [4., 1.], [3., 0.]])
         reference, support = references(np.diff(values, axis=0))[3]
@@ -252,7 +252,7 @@ class DirectionTests(unittest.TestCase):
         self.assertIn(("Panel::refresh", "CALLS", "Panel::activate"), links)
 
     def test_native_function_identity_ignores_concrete_trailing_return_style(self):
-        from jepa_git.native_graph import extract
+        from git_advisor.native_graph import extract
 
         adapter = NativeGraph()
         if not adapter.parsers:
