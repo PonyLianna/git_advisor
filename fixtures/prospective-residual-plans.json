@@ -1,0 +1,45 @@
+{
+  "flask": {
+    "task": "Share JSON provider lookup across dump, dumps, load, and loads. Preserve fallback behavior, custom providers, and jsonify.",
+    "alternatives": [
+      {
+        "id": "local-provider",
+        "intent": "Add a private active-provider helper to the JSON facade and delegate the four context checks to it.",
+        "paths": ["src/flask/json/__init__.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "_active_provider"}}
+        ]
+      },
+      {
+        "id": "shared-provider",
+        "intent": "Add the same helper to the provider module, have it import current_app, and delegate the four facade context checks to it.",
+        "paths": ["src/flask/json/__init__.py", "src/flask/json/provider.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/json/provider.py", "kind": "function", "name": "_active_provider"}},
+          {"change": "add", "relation": "IMPORTS", "source": {"path": "src/flask/json/provider.py", "kind": "file", "name": "provider.py"}, "target": {"path": "src/flask/globals.py", "kind": "file", "name": "globals.py"}}
+        ]
+      }
+    ]
+  },
+  "httpx": {
+    "task": "Allow to_bytes_or_str to accept a keyword-only encoding while preserving UTF-8 by default and pass-through for string exemplars.",
+    "alternatives": [
+      {
+        "id": "reuse-encoder",
+        "intent": "Accept encoding and delegate the byte conversion to the existing to_bytes helper.",
+        "paths": ["httpx/_utils.py"],
+        "declarations": [
+          {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_utils.py", "kind": "function", "name": "to_bytes_or_str"}, "target": {"path": "httpx/_utils.py", "kind": "function", "name": "to_bytes"}}
+        ]
+      },
+      {
+        "id": "private-encoder",
+        "intent": "Add a private encoder for text and use it in to_bytes and in the byte branch of to_bytes_or_str.",
+        "paths": ["httpx/_utils.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "httpx/_utils.py", "kind": "function", "name": "_encode_text"}}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+tree-sitter>=0.25,<0.28
+tree-sitter-c>=0.23,<0.25
+tree-sitter-cpp>=0.23,<0.24

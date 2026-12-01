@@ -1,0 +1,92 @@
+{
+  "flask-template-signals": {
+    "family": "flask",
+    "task": "Share preparation between buffered and streamed templates. Preserve context processors, the before-render notification, and the post-render notification timing.",
+    "alternatives": [
+      {
+        "id": "prepare-together",
+        "description": "Extract a single preparation helper that updates the context and emits the before-render notification.",
+        "paths": ["src/flask/templating.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/templating.py", "kind": "function", "name": "_prepare_template"}}
+        ]
+      },
+      {
+        "id": "split-preparation",
+        "description": "Extract context augmentation and before-render notification as separate helpers invoked in both rendering modes.",
+        "paths": ["src/flask/templating.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/templating.py", "kind": "function", "name": "_update_template_context"}},
+          {"change": "add", "node": {"path": "src/flask/templating.py", "kind": "function", "name": "_notify_before_render"}}
+        ]
+      }
+    ]
+  },
+  "flask-environment-flags": {
+    "family": "flask",
+    "task": "Share existing environment flag parsing for Flask debug and dotenv helpers. Preserve case-insensitive false values, empty values, defaults, and the two helpers' opposite polarity.",
+    "alternatives": [
+      {
+        "id": "environment-reader",
+        "description": "Extract a helper that reads a named environment value and handles its fallback. Negate the skip flag at the dotenv call site.",
+        "paths": ["src/flask/helpers.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/helpers.py", "kind": "function", "name": "_read_env_flag"}}
+        ]
+      },
+      {
+        "id": "value-parser",
+        "description": "Keep each environment lookup at its entry point and extract a pure parser for the value and its fallback.",
+        "paths": ["src/flask/helpers.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/flask/helpers.py", "kind": "function", "name": "_parse_env_flag"}}
+        ]
+      }
+    ]
+  },
+  "httpx-buffered-encoders": {
+    "family": "httpx",
+    "task": "Centralize the construction of buffered typed bodies for text, HTML, and JSON. Preserve media types, UTF-8 bytes, byte lengths including zero, and existing JSON serialization rules.",
+    "alternatives": [
+      {
+        "id": "dedicated-buffer",
+        "description": "Extract a typed-body helper that constructs headers and a ByteStream for the already encoded payload.",
+        "paths": ["httpx/_content.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "httpx/_content.py", "kind": "function", "name": "_encode_buffered_body"}}
+        ]
+      },
+      {
+        "id": "reuse-existing-encoder",
+        "description": "Extract a typed-body helper that delegates byte-stream construction to encode_content, then supplies the typed-body headers including an explicit zero length.",
+        "paths": ["httpx/_content.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "httpx/_content.py", "kind": "function", "name": "_encode_typed_content"}},
+          {"change": "add", "source": {"path": "httpx/_content.py", "kind": "function", "name": "_encode_typed_content"}, "relation": "CALLS", "target": {"path": "httpx/_content.py", "kind": "function", "name": "encode_content"}}
+        ]
+      }
+    ]
+  },
+  "pytest-argument-filtering": {
+    "family": "pytest",
+    "task": "Share the eligibility rule used to select required and defaulted named parameters. Preserve parameter order, bound and static methods, decorated mocks, partials, and existing invalid-signature handling.",
+    "alternatives": [
+      {
+        "id": "keyword-predicate",
+        "description": "Extract the common parameter-kind predicate. Keep each caller's required-or-defaulted filter local.",
+        "paths": ["src/_pytest/compat.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_accepts_keyword"}}
+        ]
+      },
+      {
+        "id": "shared-selection",
+        "description": "Extract one helper that selects parameter names with either required or defaulted semantics. Preserve method and mock handling at the entry point.",
+        "paths": ["src/_pytest/compat.py"],
+        "declarations": [
+          {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_named_argument_names"}}
+        ]
+      }
+    ]
+  }
+}

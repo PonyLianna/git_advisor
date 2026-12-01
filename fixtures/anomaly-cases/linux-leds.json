@@ -1,0 +1,10 @@
+[
+  {
+    "label": "ST1202 hardware blinking and explicit follow-up fixes",
+    "start": "35cbd34a6a05cc53882b1b7ca6f338a93ab29fcb",
+    "followups": [
+      {"revision": "3268b9e9", "kind": "fix", "evidence": "The Fixes trailer names the hardware-accelerated blink support commit.", "source": "https://github.com/torvalds/linux/commit/3268b9e9"},
+      {"revision": "865d81a9", "kind": "fix", "evidence": "The Fixes trailer names the hardware-accelerated blink support commit.", "source": "https://github.com/torvalds/linux/commit/865d81a9"}
+    ]
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "revision": "a271e541c1e02400115066e71af07f7cc964e581",
+    "intent": "Check incoming movement state before the server applies client movement updates.",
+    "component_type": "inbound movement validation", "kind": "function", "action": "feat",
+    "anchor": "Source/Server/ClientDataValidation.cpp",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/cvet/fonline/commit/a271e541c1e02400115066e71af07f7cc964e581"}
+  }
+]

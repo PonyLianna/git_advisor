@@ -1,0 +1,69 @@
+{
+  "base_sha": "af086764b3615706f278f79273e86df682338108",
+  "scope": "backend/app",
+  "task": {
+    "id": "email-availability-embedding",
+    "intent": "Place a shared email-availability check for signup and profile updates.",
+    "acceptance_checks": ["Preserve duplicate-email responses and allow users to keep their own email."]
+  },
+  "alternatives": [
+    {
+      "id": "route-helper",
+      "intent": "Add the shared check in the route module and reuse the CRUD lookup.",
+      "anchor": "backend/app/api/routes/users.py",
+      "planned_paths": ["backend/app/api/routes/users.py"],
+      "focus": "both",
+      "declarations": [
+        {"change": "add", "node": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "email_available"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "email_available"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}}
+      ]
+    },
+    {
+      "id": "crud-helper",
+      "intent": "Add the shared check next to the CRUD lookup and let both routes call it.",
+      "anchor": "backend/app/crud.py",
+      "planned_paths": ["backend/app/crud.py", "backend/app/api/routes/users.py"],
+      "focus": "both",
+      "declarations": [
+        {"change": "add", "node": {"path": "backend/app/crud.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/crud.py", "kind": "function", "name": "email_available"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "email_available"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}}
+      ]
+    },
+    {
+      "id": "new-service",
+      "intent": "Add a service module and move the shared check behind it.",
+      "anchor": "backend/app/api/routes/users.py",
+      "planned_paths": ["backend/app/services/email.py", "backend/app/api/routes/users.py"],
+      "focus": "both",
+      "declarations": [
+        {"change": "add", "node": {"path": "backend/app/services", "kind": "module", "name": "services"}},
+        {"change": "add", "node": {"path": "backend/app/services/email.py", "kind": "file", "name": "email.py"}},
+        {"change": "add", "node": {"path": "backend/app/services/email.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CONTAINS", "source": {"path": "backend/app", "kind": "module", "name": "app"}, "target": {"path": "backend/app/services", "kind": "module", "name": "services"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/services/email.py", "kind": "function", "name": "email_available"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/services/email.py", "kind": "function", "name": "email_available"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/services/email.py", "kind": "function", "name": "email_available"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}},
+        {"change": "remove", "relation": "CALLS", "source": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "update_user_me"}, "target": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}}
+      ]
+    },
+    {
+      "id": "reverse-dependency",
+      "intent": "Candidate for checking whether a reverse call from CRUD into signup is viable.",
+      "anchor": "backend/app/crud.py",
+      "planned_paths": ["backend/app/crud.py"],
+      "focus": "both",
+      "declarations": [
+        {"change": "add", "relation": "CALLS", "source": {"path": "backend/app/crud.py", "kind": "function", "name": "get_user_by_email"}, "target": {"path": "backend/app/api/routes/users.py", "kind": "function", "name": "register_user"}}
+      ]
+    }
+  ]
+}

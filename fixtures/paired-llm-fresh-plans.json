@@ -1,0 +1,46 @@
+{
+  "flask-namespace-keys": {
+    "family": "flask",
+    "task": "Add Config.namespace_keys with the same prefix, lowercase and trim behavior as get_namespace. Return the normalized keys in the same insertion order, including the existing behavior when several keys normalize to the same name.",
+    "alternatives": [
+      {"id": "reuse-namespace", "description": "Add namespace_keys as a wrapper around the existing get_namespace method and return its list of keys.",
+       "paths": ["src/flask/config.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/flask/config.py", "kind": "function", "name": "Config.namespace_keys"}}
+       ]},
+      {"id": "keys-without-values", "description": "Add namespace_keys using key iteration and an insertion-ordered deduplication, avoiding access to values. Share the name normalization helper with get_namespace.",
+       "paths": ["src/flask/config.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/flask/config.py", "kind": "function", "name": "Config.namespace_keys"}},
+         {"change": "add", "node": {"path": "src/flask/config.py", "kind": "function", "name": "_normalize_namespace_key"}}
+       ]}
+    ]
+  },
+  "httpx-remove-parameters": {
+    "family": "httpx",
+    "task": "Add QueryParams.without(*keys) to remove several keys in one pass. Preserve order, repeated values and original instance contents. Keep remove's single-key behavior.",
+    "alternatives": [
+      {"id": "bulk-only", "description": "Add a bulk filter over the existing query mapping in without and leave remove's implementation as it is.",
+       "paths": ["httpx/_urls.py"], "declarations": [
+         {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.without"}}
+       ]},
+      {"id": "share-removal", "description": "Add the same bulk filter in without, and have the existing remove method delegate to it for a single key.",
+       "paths": ["httpx/_urls.py"], "declarations": [
+         {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.without"}},
+         {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.remove"}, "target": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.without"}}
+       ]}
+    ]
+  },
+  "pytest-own-mark-lookup": {
+    "family": "pytest",
+    "task": "Remove duplicated logic for loading marks directly declared on a class. Preserve MRO and per-class mark order, direct-only collection, and handling of non-class objects.",
+    "alternatives": [
+      {"id": "reuse-unpacker", "description": "Have get_mro_mark_groups call the existing get_unpacked_marks for each class with consider_mro=False, keeping direct-only logic in one place.",
+       "paths": ["src/_pytest/mark/structures.py"], "declarations": [
+         {"change": "add", "relation": "CALLS", "source": {"path": "src/_pytest/mark/structures.py", "kind": "function", "name": "get_mro_mark_groups"}, "target": {"path": "src/_pytest/mark/structures.py", "kind": "function", "name": "get_unpacked_marks"}}
+       ]},
+      {"id": "own-mark-helper", "description": "Extract a private helper that normalizes the marks owned by one class. Use it in the MRO iteration and the direct-only path.",
+       "paths": ["src/_pytest/mark/structures.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/_pytest/mark/structures.py", "kind": "function", "name": "_get_own_marks"}}
+       ]}
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "label": "Large-map integration and rollback",
+    "start": "82ac7d57feaa9b40e5e31e99ac2cf58252d648cc",
+    "end": "72c1be91a0c1a5c7bfe1b0ccb59ee0c279a89a52",
+    "followups": [
+      {"revision": "0bd0702354f6d8197cf72d1e9235cc0b2bcddb07", "kind": "revert", "evidence": "The commit documents a rollback of this range after it bypassed review. Git trees verify restoration of the Source subtree.", "source": "https://github.com/cvet/fonline/commit/0bd0702354f6d8197cf72d1e9235cc0b2bcddb07"}
+    ]
+  }
+]

@@ -1,0 +1,75 @@
+{
+  "flask-json-load-text": {
+    "family": "flask",
+    "task": "Allow flask.json.load to accept raw str or bytes in addition to an open file. Preserve provider-specific load for files, provider-specific decoding for raw values, and JSON keyword options.",
+    "alternatives": [
+      {"id": "reuse-loads", "description": "Keep the file path and dispatch raw strings or bytes to the existing flask.json.loads function.", "paths": ["src/flask/json/__init__.py"], "declarations": [
+        {"change": "add", "relation": "CALLS", "source": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "load"}, "target": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "loads"}}
+      ]},
+      {"id": "text-dispatch-helper", "description": "Extract raw-value decoder dispatch into a private helper and share it between loads and the new load mode. Keep the file path as before.", "paths": ["src/flask/json/__init__.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "_load_raw_json"}}
+      ]}
+    ]
+  },
+  "flask-json-dump-without-file": {
+    "family": "flask",
+    "task": "Support passing None as flask.json.dump's explicit file argument; return the JSON string in that case. Preserve write behavior and the return value for a file, provider dispatch, serialization options, and the standard default encoder.",
+    "alternatives": [
+      {"id": "reuse-dumps", "description": "When the file argument is None, delegate to the existing flask.json.dumps. Keep the file-backed path as before.", "paths": ["src/flask/json/__init__.py"], "declarations": [
+        {"change": "add", "relation": "CALLS", "source": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "dump"}, "target": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "dumps"}}
+      ]},
+      {"id": "string-encoding-helper", "description": "Extract string encoding into a private helper shared by dumps and the new dump mode. Keep the file-backed path as before.", "paths": ["src/flask/json/__init__.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/flask/json/__init__.py", "kind": "function", "name": "_dump_json_string"}}
+      ]}
+    ]
+  },
+  "flask-stream-compiled-template": {
+    "family": "flask",
+    "task": "Accept an already compiled Jinja Template in stream_template_string while preserving source-string compilation, context processors, and streaming output.",
+    "alternatives": [
+      {"id": "reuse-stream-template", "description": "Delegate compiled objects to stream_template, which already handles Template inputs. Retain existing string compilation for all other inputs.", "paths": ["src/flask/templating.py"], "declarations": [
+        {"change": "add", "relation": "CALLS", "source": {"path": "src/flask/templating.py", "kind": "function", "name": "stream_template_string"}, "target": {"path": "src/flask/templating.py", "kind": "function", "name": "stream_template"}}
+      ]},
+      {"id": "inline-template-resolver", "description": "Extract a private template resolver that passes through compiled objects or compiles strings in the active environment. Keep the existing _stream path for both.", "paths": ["src/flask/templating.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/flask/templating.py", "kind": "function", "name": "_resolve_inline_template"}}
+      ]}
+    ]
+  },
+  "httpx-preserve-query-values": {
+    "family": "httpx",
+    "task": "Add a keyword-only keep_tail mode to QueryParams.set that replaces the first value, retains later values, and appends a new key if absent. Preserve default set behavior, case-sensitive keys, query order, and immutability.",
+    "alternatives": [
+      {"id": "reuse-query-methods", "description": "Reuse get_list for the current values and add for an absent key. Otherwise copy the mapping and replace only the first value.", "paths": ["httpx/_urls.py"], "declarations": [
+        {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.set"}, "target": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.get_list"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.set"}, "target": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.add"}}
+      ]},
+      {"id": "shared-value-helper", "description": "Extract a list-head replacement helper into the already imported _utils module. Let QueryParams.set preserve its mapping copy and use the helper when retaining the tail.", "paths": ["httpx/_urls.py", "httpx/_utils.py"], "declarations": [
+        {"change": "add", "node": {"path": "httpx/_utils.py", "kind": "function", "name": "replace_first_value"}}
+      ]}
+    ]
+  },
+  "httpx-limit-query-values": {
+    "family": "httpx",
+    "task": "Add a keyword-only limit to QueryParams.get_list using normal Python slice semantics. Preserve order, missing-key behavior, and the independent copy returned to callers.",
+    "alternatives": [
+      {"id": "slice-copied-list", "description": "Keep the existing copy operation in get_list and put the optional slicing in a private helper.", "paths": ["httpx/_urls.py"], "declarations": [
+        {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "_slice_query_values"}}
+      ]},
+      {"id": "copy-in-helper", "description": "Pass the stored sequence and limit to a private helper that applies the slice while returning a fresh list.", "paths": ["httpx/_urls.py"], "declarations": [
+        {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "_copy_limited_query_values"}}
+      ]}
+    ]
+  },
+  "pytest-terminal-line-ending": {
+    "family": "pytest",
+    "task": "Add a keyword-only end string to TerminalWriter.line with the existing newline default. Write markup only for the line body. Preserve the terminal cursor state across custom or empty endings.",
+    "alternatives": [
+      {"id": "ending-helper", "description": "Keep line-body formatting in TerminalWriter.line and use a private helper to emit a nonempty raw ending through the existing write method.", "paths": ["src/_pytest/_io/terminalwriter.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/_pytest/_io/terminalwriter.py", "kind": "function", "name": "_write_terminal_ending"}}
+      ]},
+      {"id": "line-output-helper", "description": "Extract a private output helper that writes the line body with markup and, when nonempty, writes the ending without markup.", "paths": ["src/_pytest/_io/terminalwriter.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/_pytest/_io/terminalwriter.py", "kind": "function", "name": "_write_terminal_line"}}
+      ]}
+    ]
+  }
+}

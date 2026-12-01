@@ -1,0 +1,17 @@
+[
+  {
+    "label": "SDK generator migration",
+    "start": "529a475c8dee200710ad70fce263f84512031541",
+    "followups": [
+      {"revision": "b92de6e", "evidence": "Subsequent SDK regeneration checked as a comparator.", "source": "https://github.com/fastapi/full-stack-fastapi-template/commit/b92de6e"},
+      {"revision": "2f0a682", "evidence": "Later update to the generated client services checked as a comparator.", "source": "https://github.com/fastapi/full-stack-fastapi-template/commit/2f0a682"}
+    ]
+  },
+  {
+    "label": "Dashboard rename and screenshot revert",
+    "start": "5cf7ab0a6bac6e831e22e89aaf69818e8d03bd4e",
+    "followups": [
+      {"revision": "12202b6f", "kind": "revert", "evidence": "The Git commit explicitly reverts the dashboard rename and screenshots.", "source": "https://github.com/fastapi/full-stack-fastapi-template/commit/12202b6f"}
+    ]
+  }
+]

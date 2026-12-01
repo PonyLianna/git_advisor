@@ -1,0 +1,17 @@
+{
+  "httpx-text-byte-conversion": {
+    "family": "httpx",
+    "intent": "Consolidate the byte conversion used by the two buffered string encoders. Preserve UTF-8 content and the byte length and media type headers for text and HTML.",
+    "planned_paths": ["httpx/_content.py"]
+  },
+  "pytest-terminal-escape-fallback": {
+    "family": "pytest",
+    "intent": "Consolidate ASCII escaping for the terminal writer output fallback. Preserve direct Unicode output when supported, the exact escaped output when encoding fails, and flushing.",
+    "planned_paths": ["src/_pytest/_io/terminalwriter.py"]
+  },
+  "flask-nested-config-assignment": {
+    "family": "flask",
+    "intent": "Make the nested configuration assignment used by from_prefixed_env reusable. Preserve loading order, creation of missing intermediate mappings, parsed JSON values, and existing shallow assignments.",
+    "planned_paths": ["src/flask/config.py"]
+  }
+}

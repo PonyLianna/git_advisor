@@ -1,0 +1,41 @@
+[
+  {
+    "id": "preserve-nested-kunit-status",
+    "revision": "0c5b86c67fb6898d02c8f92de884186297fd302f",
+    "observed": "85aff81b0dba7c42d226d9f7c11c4d30a7906878",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/85aff81b0dba7c42d226d9f7c11c4d30a7906878", "prior_regression_test": "https://github.com/torvalds/linux/commit/0c5b86c67fb6898d02c8f92de884186297fd302f"},
+    "label_source": {"kind": "observed_placement", "evidence": "The parser stopped replacing the reported test status with a status derived from its subtest counts."},
+    "proposal": {
+      "intent": "Preserve the status that a nested test reported when summarizing its subtest results.",
+      "component_type": "nested test status handling", "kind": "function", "action": "fix",
+      "candidates": ["tools/testing/kunit/kunit.py", "tools/testing/kunit/kunit_parser.py"]
+    },
+    "acceptable": ["tools/testing/kunit/kunit_parser.py"]
+  },
+  {
+    "id": "kunit-big-endian-arm",
+    "revision": "85aff81b0dba7c42d226d9f7c11c4d30a7906878",
+    "observed": "ab150c2bbafe9425759eca1e45e08d4ad1456818",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/ab150c2bbafe9425759eca1e45e08d4ad1456818"},
+    "label_source": {"kind": "observed_placement", "evidence": "The architecture support was added as a new Python profile in qemu_configs."},
+    "proposal": {
+      "intent": "Allow KUnit to boot a 32-bit big-endian ARM guest under QEMU.",
+      "component_type": "QEMU architecture profile", "kind": "file", "action": "feat",
+      "candidates": ["tools/testing/kunit/qemu_configs", "tools/testing/kunit/kunit_kernel.py"]
+    },
+    "acceptable": ["tools/testing/kunit/qemu_configs"]
+  },
+  {
+    "id": "kunit-cli-completion-options",
+    "revision": "f126d688193b4dd6d0044c19771469724c03f8f8",
+    "observed": "db0c35ca36526f3072affcb573631ccf8c85f827",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/db0c35ca36526f3072affcb573631ccf8c85f827"},
+    "label_source": {"kind": "observed_placement", "evidence": "The Python CLI exposed its real commands and options for use by the Bash completion script."},
+    "proposal": {
+      "intent": "Expose the KUnit CLI commands and options to the shell completion script so it can stay in sync with the CLI.",
+      "component_type": "CLI completion option listing", "kind": "function", "action": "feat",
+      "candidates": ["tools/testing/kunit/kunit_kernel.py", "tools/testing/kunit/kunit.py"]
+    },
+    "acceptable": ["tools/testing/kunit/kunit.py"]
+  }
+]

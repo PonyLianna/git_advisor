@@ -1,0 +1,6 @@
+include LICENSE README.md PLAN.md package.json package-lock.json requirements-*.txt
+graft benchmarks
+graft docs
+graft fixtures
+graft tests
+global-exclude __pycache__ *.py[cod]

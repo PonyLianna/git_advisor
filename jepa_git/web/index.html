@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Project Graph</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+  <script defer src="/placement.js"></script>
+  <script defer src="/embedding.js"></script>
+  <script defer src="/forecast.js"></script>
+  <script defer src="/project-space.js"></script>
+</head>
+<body>
+  <header class="app-bar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◈</span>Project Graph</a>
+    <div class="source-label"><span id="source-dot" class="source-dot"></span><span id="source-name">No repository connected</span></div>
+    <a class="button" href="/reuse">Reuse planner</a>
+    <a class="button" href="/planning">Compare plans</a>
+    <button class="button primary" id="connect-toggle" type="button" aria-expanded="false" aria-controls="connection">Connect repository</button>
+  </header>
+  <main class="workspace">
+    <aside class="history-panel" aria-label="Commit history">
+      <section id="connection" class="connection" hidden>
+        <h2>Connect repository</h2>
+        <form id="connect-form">
+          <label for="repository">Repository path or URL</label>
+          <input id="repository" name="repository" required placeholder="C:\Projects\app or https://…" autocomplete="off">
+          <div class="form-row">
+            <div><label for="ref">Git ref</label><input id="ref" value="HEAD" autocomplete="off"></div>
+            <div><label for="limit">Revisions</label><input id="limit" type="number" min="1" value="30" placeholder="All"></div>
+          </div>
+          <label for="paths">Include paths <span class="muted">(optional)</span></label>
+          <input id="paths" placeholder="backend, frontend/src" autocomplete="off">
+          <button class="button primary wide" id="connect-submit" type="submit">Index repository</button>
+        </form>
+        <p id="connection-status" class="connection-status" role="status"></p>
+      </section>
+      <div class="panel-heading"><h2>Commit history</h2><span id="revision-count" class="pill">0</span></div>
+      <ol class="timeline" id="timeline"></ol>
+      <div class="history-empty" id="history-empty">Connect a repository to browse its revisions.</div>
+    </aside>
+
+    <section class="graph-panel" aria-labelledby="graph-title">
+      <div class="graph-heading">
+        <div>
+          <h1 id="graph-title">Repository graph</h1>
+          <p id="commit-subject" class="commit-subject">Select a repository and commit to explore.</p>
+        </div>
+        <div class="heading-actions">
+          <code id="commit-sha" class="sha" hidden></code>
+          <button class="button" id="embedding-toggle" type="button" hidden>Embedding space</button>
+          <button class="button primary" id="forecast-toggle" type="button" hidden>Predict changes</button>
+          <button class="button" id="project-space-toggle" type="button">3D project space</button>
+          <button class="button" id="placement-toggle" type="button" hidden>Place a feature</button>
+        </div>
+      </div>
+      <div class="graph-toolbar" id="graph-toolbar" hidden>
+        <div class="search-area">
+          <label class="visually-hidden" for="node-search">Search graph nodes</label>
+          <input id="node-search" type="search" placeholder="Search nodes…" autocomplete="off" aria-controls="search-results">
+          <div id="search-results" class="search-results" hidden></div>
+        </div>
+        <label class="visually-hidden" for="graph-mode">Graph view</label>
+        <select id="graph-mode"><option value="architecture">Architecture</option><option value="tree">File tree</option><option value="all">All relationships</option></select>
+        <label class="visually-hidden" for="edge-filter">Relationship filter</label>
+        <select id="edge-filter"><option value="">All edges</option></select>
+        <label class="toggle"><input id="show-changes" type="checkbox"> Changes</label>
+      </div>
+      <div id="viewport" class="viewport">
+        <canvas id="graph" aria-label="Repository dependency graph. Use Search nodes to select and inspect a node by keyboard."></canvas>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">◈</div>
+          <h2 id="empty-title">Connect a Git repository</h2>
+          <p id="empty-description">Browse its file tree, dependencies, and changes across commits.</p>
+          <button class="button primary" id="empty-connect" type="button">Connect repository</button>
+        </div>
+        <div class="view-controls" id="view-controls" hidden>
+          <button class="button" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+          <button class="button" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button class="button" id="fit" type="button">Fit</button>
+        </div>
+      </div>
+      <div class="graph-footer" id="graph-footer" hidden>
+        <span id="graph-count" role="status"></span>
+        <button id="clear-focus" class="button small" type="button" hidden>Clear focus</button>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="Graph inspector">
+      <div class="panel-heading"><h2>Inspector</h2></div>
+      <div id="inspector-body" aria-live="polite" class="inspector-body"><p class="muted">Select a node to see its connections and source locations.</p></div>
+    </aside>
+  </main>
+  <dialog id="placement-dialog" class="placement-dialog" aria-labelledby="placement-title">
+    <header class="placement-heading">
+      <div><h2 id="placement-title">Place a feature</h2><p id="placement-base" class="muted"></p></div>
+      <form method="dialog"><button class="button" type="submit" aria-label="Close feature placement">Close</button></form>
+    </header>
+    <div class="placement-layout">
+      <form id="placement-form" class="placement-form">
+        <label for="placement-intent">Feature summary</label>
+        <textarea id="placement-intent" rows="2" placeholder="Add a CRM connector for customer sync" required></textarea>
+        <label for="placement-type">Component name or type</label>
+        <input id="placement-type" placeholder="CrmConnector" required>
+        <div class="form-row">
+          <div>
+            <label for="placement-kind">Node kind</label>
+            <select id="placement-kind"><option>function</option><option>class</option><option>file</option><option>module</option><option>endpoint</option><option value="orm_model">ORM model</option></select>
+          </div>
+          <div><label for="placement-action">Action label</label><input id="placement-action" value="feat" required></div>
+        </div>
+        <label for="placement-candidates">Candidate locations</label>
+        <textarea id="placement-candidates" rows="3" placeholder="backend/app/services&#10;frontend/src" aria-describedby="placements-help" required></textarea>
+        <p class="field-help" id="placements-help">Enter at least two paths or symbols, one per line. Use the inspector to pick a node.</p>
+        <details class="placement-options">
+          <summary>Dependencies, contracts, and rules</summary>
+          <div>
+            <label for="placement-dependencies">Planned outgoing dependencies</label>
+            <textarea id="placement-dependencies" rows="2" placeholder="CALLS backend/app/crud.py::create_user"></textarea>
+            <label for="placement-contracts">Required HTTP contracts</label>
+            <textarea id="placement-contracts" rows="2" placeholder="POST /api/v1/users/signup"></textarea>
+            <label for="placement-rules">Prohibited dependency pairs</label>
+            <textarea id="placement-rules" rows="2" placeholder="frontend/src → backend/app/crud.py"></textarea>
+            <p class="field-help">Each pair applies to the planned relationships between those paths.</p>
+          </div>
+        </details>
+        <button class="button primary wide" id="placement-submit" type="submit">Compare locations</button>
+      </form>
+      <section class="placement-results" aria-label="Placement results">
+        <div class="forecast-actions">
+          <button class="button small" id="train-jepa" type="button">Train predictor</button>
+          <p id="train-status" class="field-help" role="status"></p>
+        </div>
+        <p id="placement-status" class="field-help" role="status">Results will show historical matches and any conflicts with your rules.</p>
+        <div id="placement-report"></div>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="embedding-dialog" class="placement-dialog embedding-dialog" aria-labelledby="embedding-title">
+    <header class="placement-heading">
+      <div><h2 id="embedding-title">Commit embedding timeline</h2><p id="embedding-summary" class="muted"></p></div>
+      <form method="dialog"><button class="button" type="submit" aria-label="Close embedding space">Close</button></form>
+    </header>
+    <div class="embedding-content">
+      <form class="embedding-controls" id="embedding-form">
+        <label for="embedding-scope">Scope</label>
+        <input id="embedding-scope" value="." placeholder="backend/app" autocomplete="off">
+        <button class="button" type="submit">Apply scope</button>
+        <label for="embedding-view">View</label>
+        <select id="embedding-view"><option value="3d">3D + time</option><option value="2d">2D projection</option></select>
+        <label class="toggle"><input id="embedding-focus" type="checkbox"> Focus selected step</label>
+      </form>
+      <div class="embedding-workspace">
+        <section id="forecast-panel" class="forecast-panel" aria-label="Prediction inputs and results" hidden>
+          <form id="forecast-form">
+            <label for="forecast-base">Base commit</label>
+            <select id="forecast-base" disabled></select>
+            <div id="forecast-fields">
+              <label for="forecast-basis">Forecast basis</label>
+              <select id="forecast-basis">
+                <option value="structure">Exact structural vectors</option>
+                <option value="motifs">Typed motifs</option>
+              </select>
+              <label for="forecast-action">Change type</label>
+              <select id="forecast-action">
+                <option value="feat">Feature</option><option value="fix">Fix</option>
+                <option value="refactor">Refactor</option><option value="perf">Performance</option>
+                <option value="test">Test</option><option value="docs">Documentation</option>
+                <option value="build">Build</option><option value="ci">CI</option>
+                <option value="deps">Dependencies</option><option value="chore">Maintenance</option>
+                <option value="revert">Revert</option>
+              </select>
+              <label for="forecast-intent">Planned change</label>
+              <textarea id="forecast-intent" rows="3" maxlength="1200" placeholder="Add a connector that syncs customers with the CRM" required></textarea>
+            </div>
+            <p id="forecast-plan" class="field-help" hidden></p>
+            <div class="forecast-actions">
+              <button class="button primary" id="forecast-run" type="submit">Predict</button>
+              <button class="button" id="forecast-train" type="button">Train predictor</button>
+            </div>
+          </form>
+          <p id="forecast-status" class="field-help" role="status"></p>
+          <section id="forecast-result" aria-label="Prediction result" hidden>
+            <div id="forecast-candidate-field" hidden>
+              <label for="forecast-candidate">Inspect forecast</label>
+              <select id="forecast-candidate"></select>
+            </div>
+            <label id="forecast-compare-field" class="toggle" hidden>
+              <input type="checkbox" id="forecast-compare" checked> Show recorded next commit
+            </label>
+            <div id="forecast-metrics" aria-live="polite"></div>
+            <div class="forecast-actions">
+              <button class="button" id="forecast-save" type="button">Save 3D data</button>
+              <button class="button" id="forecast-save-llm" type="button" hidden>Save LLM context</button>
+            </div>
+          </section>
+        </section>
+        <section class="embedding-viewer" aria-label="Embedding plot and history">
+      <div class="embedding-plot">
+        <canvas id="embedding-canvas" class="rotatable" role="img" aria-label="Commit trajectories and forecasts in principal component space. Select a revision below to inspect it."></canvas>
+        <div class="view-controls" id="embedding-camera">
+          <button class="button" id="embedding-left" type="button" aria-label="Rotate trajectory left">←</button>
+          <button class="button" id="embedding-right" type="button" aria-label="Rotate trajectory right">→</button>
+          <button class="button" id="embedding-reset" type="button">Reset view</button>
+        </div>
+      </div>
+      <div class="embedding-legend" aria-label="Plot legend">
+        <span><i class="observed-dot"></i> Commit</span>
+        <span><i class="step-mark"></i> Selected step</span>
+        <span><i class="forecast-mark"></i> Forecast</span>
+        <span id="embedding-actual-key" hidden><i class="actual-mark"></i> Recorded next commit</span>
+      </div>
+      <div class="embedding-controls embedding-playback">
+        <button class="button" id="embedding-play" type="button" disabled>Play</button>
+        <label for="embedding-scrub">First-parent order</label>
+        <input id="embedding-scrub" type="range" min="0" max="0" value="0" step="1" disabled>
+        <output id="embedding-progress" for="embedding-scrub"></output>
+      </div>
+      <div class="embedding-timeline">
+        <canvas id="embedding-timeline" role="img" aria-label="Full embedding step size and rolling variance by UTC commit time. Use the timeline slider to inspect exact values."></canvas>
+      </div>
+      <div class="embedding-controls embedding-revision">
+        <label for="embedding-revision">Revision</label>
+        <select id="embedding-revision" disabled></select>
+        <button type="button" class="button" id="embedding-open-commit" disabled>Open commit graph</button>
+      </div>
+      <p class="field-help embedding-detail" id="embedding-detail" role="status"></p>
+      <p class="field-help" id="embedding-status"></p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="project-space-dialog" class="placement-dialog project-space-dialog" aria-labelledby="project-space-title">
+    <header class="placement-heading">
+      <div><h2 id="project-space-title">3D project space</h2><p id="project-space-summary" class="muted"></p></div>
+      <form method="dialog"><button class="button" type="submit" aria-label="Close 3D project space">Close</button></form>
+    </header>
+    <div class="project-space-content">
+      <div class="project-space-tools">
+        <form id="project-space-form" class="project-space-scope">
+          <label for="project-space-scope">Scope</label>
+          <input id="project-space-scope" value="." placeholder="backend/app" autocomplete="off">
+          <label for="project-space-depth">Module depth</label>
+          <input id="project-space-depth" type="number" min="1" max="8" value="3" required>
+          <button class="button" id="project-space-apply" type="submit">Apply</button>
+        </form>
+        <div class="project-space-files">
+          <button class="button" id="project-space-load-docs" type="button" hidden>Load documents</button>
+          <button class="button" id="project-space-open" type="button">Open saved JSON</button>
+          <button class="button primary" id="project-space-save" type="button" disabled>Save space</button>
+          <input type="file" id="project-space-file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <p class="field-help" id="project-space-status" role="status"></p>
+      <div class="project-space-scope project-clusters">
+        <form id="project-cluster-form" class="project-space-scope">
+          <label for="project-cluster-count">Groups</label>
+          <input id="project-cluster-count" type="number" min="2" value="12" required disabled>
+          <button class="button" id="project-cluster-fit" type="submit" disabled>Group with e-means</button>
+          <button class="button" id="project-motion-run" type="button" disabled aria-controls="project-motion">Show group motion</button>
+        </form>
+        <label for="project-cluster-select">Work in</label>
+        <select id="project-cluster-select" disabled><option value="">Entire space</option></select>
+        <label id="project-cluster-boundary-label" hidden><input id="project-cluster-boundary" type="checkbox" checked> Show linked neighbors</label>
+      </div>
+      <p class="field-help" id="project-cluster-status" role="status" hidden></p>
+      <section id="project-motion" class="project-motion" aria-label="Group motion across commits" hidden>
+        <div class="project-space-scope">
+          <label for="project-motion-group">Tracked group</label>
+          <select id="project-motion-group"></select>
+          <button class="button" id="project-motion-save" type="button">Save motion JSON</button>
+        </div>
+        <p class="field-help" id="project-motion-status" role="status"></p>
+        <div id="project-motion-data" hidden>
+          <div class="project-motion-plots">
+            <div class="project-motion-plot">
+              <canvas id="project-motion-canvas" role="img" aria-describedby="project-motion-reading"
+                      aria-label="Full-space movement of the group and its retained members across commits"></canvas>
+            </div>
+            <div class="project-motion-plot project-motion-trail">
+              <canvas id="project-motion-trail" role="img" aria-describedby="project-motion-reading"
+                      aria-label="Centroid trail in the three fixed principal components"></canvas>
+              <div class="project-motion-rotation">
+                <button class="button" type="button" id="project-motion-left" aria-label="Rotate centroid trail left">←</button>
+                <button class="button" type="button" id="project-motion-right" aria-label="Rotate centroid trail right">→</button>
+              </div>
+            </div>
+          </div>
+          <div class="project-motion-key">
+            <span>Group centroid</span><span>Retained-member centroid</span><span>Mean individual movement</span>
+          </div>
+          <label class="project-motion-scrub" for="project-motion-time">Commit
+            <input id="project-motion-time" type="range" min="0" max="0" value="0">
+          </label>
+          <p id="project-motion-reading" class="field-help" aria-live="polite"></p>
+        </div>
+      </section>
+      <div class="project-space-layout">
+        <section class="project-space-map" aria-label="3D map">
+          <div class="project-space-viewport">
+            <canvas id="project-space-canvas" role="img" aria-label="Rotatable PCA map of linked modules and documents. Use the entity selector to inspect a point."></canvas>
+            <div class="view-controls project-space-camera">
+              <button id="project-space-left" class="button" type="button" aria-label="Rotate left">←</button>
+              <button id="project-space-right" class="button" type="button" aria-label="Rotate right">→</button>
+              <button id="project-space-out" class="button" type="button" aria-label="Zoom 3D space out">−</button>
+              <button id="project-space-in" class="button" type="button" aria-label="Zoom 3D space in">+</button>
+              <button id="project-space-reset" class="button" type="button">Reset view</button>
+            </div>
+          </div>
+          <div class="project-space-legend" id="project-space-legend">
+            <span><i class="module-key"></i> Module</span><span><i class="document-key"></i> Document</span>
+            <span id="project-intent-key" hidden><i class="intent-key"></i> Proposed change</span>
+            <span id="project-bubble-key" hidden><i class="bubble-key"></i> Predicted group</span>
+            <span id="project-bubble-observed-key" hidden><i class="bubble-observed-key"></i> Recorded group</span>
+            <span id="project-cluster-color-key" hidden>Color shows group</span>
+            <label class="toggle"><input id="project-space-links" type="checkbox" checked> Show links</label>
+          </div>
+          <div class="project-space-scope">
+            <label for="project-space-map-mode">Map</label>
+            <select id="project-space-map-mode"><option value="overview">Project overview</option><option value="neighbors">Selected neighborhood</option><option value="all">All entities and links</option></select>
+            <span class="field-help" id="project-space-visible"></span>
+          </div>
+          <p class="field-help">Drag to rotate. Scroll to zoom. Select a point to inspect its links.</p>
+        </section>
+        <aside class="project-space-inspector" aria-label="3D space inspector">
+          <div id="project-bubble-result" aria-live="polite"></div>
+          <form id="project-space-query">
+            <label for="project-space-intent">Proposed change</label>
+            <textarea id="project-space-intent" rows="3" required placeholder="Add signup registration and connect user creation"></textarea>
+            <label for="project-bubble-paths">Planned file paths (optional)</label>
+            <textarea id="project-bubble-paths" rows="2" placeholder="One repository-relative path per line"></textarea>
+            <label for="project-bubble-action">Change type</label>
+            <select id="project-bubble-action">
+              <option value="feat">Feature</option><option value="fix">Fix</option>
+              <option value="refactor">Refactor</option><option value="perf">Performance</option>
+              <option value="test">Test</option><option value="docs">Documentation</option>
+              <option value="chore">Maintenance</option><option value="revert">Revert</option>
+            </select>
+            <div class="project-query-actions">
+              <button id="project-space-find" class="button" type="submit" disabled>Find modules</button>
+              <button id="project-bubble-run" class="button primary" type="button" disabled>Predict group</button>
+            </div>
+          </form>
+          <div id="project-space-matches" aria-live="polite"></div>
+          <label for="project-space-entity">Inspect entity</label>
+          <select id="project-space-entity" disabled></select>
+          <div id="project-space-detail" aria-live="polite"></div>
+        </aside>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

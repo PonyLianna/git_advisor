@@ -1,0 +1,15 @@
+[
+  {
+    "id": "settle-stopped-critter-offset",
+    "revision": "33e2cc46d60a26b5fc644cd68c0b7eb1f204295d",
+    "observed": "26245dffbb05c6b1477a9abcff804c546dce50fd",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/cvet/fonline/commit/26245dffbb05c6b1477a9abcff804c546dce50fd"},
+    "label_source": {"kind": "observed_placement", "evidence": "The settled-offset predicate was added alongside movable-hex checks on the server map."},
+    "proposal": {
+      "intent": "Settle a stopped critter's remaining hex offset on the server while respecting which hexes are movable.",
+      "component_type": "server movement predicate", "kind": "function", "action": "fix",
+      "candidates": ["Source/Server/Critter.cpp", "Source/Server/Map.cpp", "Source/Common/Movement.cpp"]
+    },
+    "acceptable": ["Source/Server/Map.cpp"]
+  }
+]

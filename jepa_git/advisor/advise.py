@@ -1,0 +1,239 @@
+"""Unified pre-change decision advisor from natural-language intent alone."""
+
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+
+import numpy as np
+
+from ..documents import read as read_documents
+from ..index import Index
+from ..jepa_data import index_identity
+from ..placement import repo_path, required_text
+from ..snapshots import json_sha256, load_commit_history, scoped_paths
+from .calibration import abstention_status, fit_log_cqr_hurdle
+from .context_pack import pack_llm_context
+from .grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
+from .impact_ranker import HybridImpactRanker, feature_matrix
+from .outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, load_or_mine
+from .risk_model import RISK_FEATURE_NAMES, extract_risk_features, shift_aware_risk
+
+
+SCHEMA = "advisory-packet-v1"
+MAX_RANKER_HISTORY = 60
+
+
+def _fit_local_ranker(index: Index, base_position: int, scope: str, mined: dict,
+                      *, max_history: int = MAX_RANKER_HISTORY) -> HybridImpactRanker:
+    """Train a strictly causal logistic reranker using incremental CoChangeHistory."""
+    if base_position < 6:
+        return HybridImpactRanker.default()
+    start_pos = max(1, base_position - max_history + 1)
+    rows = index.connection.execute(
+        "SELECT position, sha, commit_record, changes, graph FROM jepa_snapshots "
+        "WHERE position BETWEEN ? AND ? ORDER BY position",
+        (start_pos - 1, base_position),
+    ).fetchall()
+    if len(rows) < 2:
+        return HybridImpactRanker.default()
+
+    indexed_paths = index.settings().get("paths", [])
+    all_commits = load_commit_history(index, base_position, scope)
+    history = CoChangeHistory(cutoff_position=0)
+    cursor = 0
+
+    examples: list[tuple[np.ndarray, np.ndarray]] = []
+    for prev_row, cur_row in zip(rows[:-1], rows[1:], strict=True):
+        commit = json.loads(cur_row["commit_record"])
+        if commit.get("parents", [])[:1] != [prev_row["sha"]]:
+            continue
+        actual_files = set(scoped_paths(json.loads(cur_row["changes"]), scope, indexed_paths))
+        if not actual_files:
+            continue
+        while cursor < len(all_commits) and all_commits[cursor].position <= prev_row["position"]:
+            history.advance(all_commits[cursor])
+            cursor += 1
+        before_graph = index.graph(prev_row, scope)
+        pool = build_candidate_pool(before_graph, commit["subject"], history, scope=scope, pool_limit=24)
+        candidates = pool["candidates"]
+        if not candidates:
+            continue
+        risk_before = causal_file_risk(mined, prev_row["position"])["files"]
+        x = feature_matrix(candidates, risk_before)
+        y = np.array([1.0 if item["path"] in actual_files else 0.0 for item in candidates], dtype=float)
+        examples.append((x, y))
+
+    return HybridImpactRanker.fit(examples)
+
+
+def _blast_radius_calibration(mined: dict, intent: str) -> tuple[dict, float | None]:
+    outcomes = [row for row in mined["outcomes"] if row["position"] > 0]
+    if not outcomes:
+        return {
+            "status": "insufficient_history",
+            "reason": "The index has no historical transitions before the selected base.",
+            "movement_probability": None, "size_point_estimate": None, "size_interval": None,
+            "fit_movers": 0, "max_neighbor_similarity": 0.0,
+        }, None
+
+    subjects = [row["subject"] for row in outcomes]
+    totals = np.array([float(row["changed_facts"]) for row in outcomes], dtype=float)
+    if not np.any(totals > 0):
+        return {
+            "status": "stationary_history",
+            "reason": "No prior indexed transitions in this scope changed extracted graph facts.",
+            "movement_probability": 0.0, "size_point_estimate": 0, "size_interval": [0, 0],
+            "fit_cases": len(outcomes), "fit_movers": 0, "max_neighbor_similarity": 0.0,
+        }, None
+
+    hurdle = fit_log_cqr_hurdle(subjects, totals)
+    pred = hurdle.predict(intent)
+    pred["movement_references"] = [outcomes[i]["sha"] for i in pred.pop("movement_reference_positions")]
+    pred["impact_references"] = [outcomes[i]["sha"] for i in pred.pop("impact_reference_positions")]
+    return {"status": "available", **pred}, hurdle.median_mover_size
+
+
+def _problem_risk_summary(top_files: list[dict], risk_report: dict,
+                          risk_vec: np.ndarray) -> dict:
+    file_risks = risk_report["files"]
+    base_rate = risk_report["base_problem_rate"]
+    per_file, precedents, seen_shas = [], [], set()
+    for item in top_files:
+        path = item["path"]
+        info = file_risks.get(path)
+        per_file.append({
+            "path": path,
+            "risk_score": round(info["risk_score"] if info else base_rate, 4),
+            "decayed_edits": info["decayed_edits"] if info else 0.0,
+            "reverts": info["reverts"] if info else 0,
+            "followup_fixups": info["followup_fixups"] if info else 0,
+            "call_cycles": info["call_cycles"] if info else 0,
+            "recent_churn": info["recent_churn"] if info else 0.0,
+        })
+        for prec in (info or {}).get("precedents", ()):
+            if prec["sha"] not in seen_shas:
+                seen_shas.add(prec["sha"])
+                precedents.append(prec | {"file": path})
+
+    blend = shift_aware_risk(top_files, risk_report)
+    estimated_risk = blend["blended_risk"]
+    if estimated_risk >= max(0.35, 2.0 * base_rate):
+        level = "high"
+    elif estimated_risk >= max(0.15, 1.25 * base_rate):
+        level = "moderate"
+    else:
+        level = "low"
+    return {
+        "level": level,
+        "estimated_problem_probability": estimated_risk,
+        "history_risk": blend["history_risk"],
+        "churn_risk": blend["churn_risk"],
+        "maturity_trust": blend["maturity_trust"],
+        "shift_regime": blend["shift_regime"],
+        "repository_base_problem_rate": base_rate,
+        "mature_support_commits": risk_report["mature_support"],
+        "lookahead_horizon_commits": risk_report["horizon"],
+        "file_risks": per_file,
+        "precedents": precedents[:5],
+        "signals": {name: round(float(val), 4) for name, val in zip(RISK_FEATURE_NAMES, risk_vec, strict=True)},
+    }
+
+
+def advise(index: Index, intent: str, *, revision: str | None = None, scope: str = ".",
+           top_k: int = 5, pool_limit: int = DEFAULT_POOL_LIMIT,
+           horizon: int = DEFAULT_HORIZON, anchors: tuple[str, ...] = (),
+           train_ranker: bool = True, include_llm_context: bool = False,
+           embedder: DenseEmbedder | None = None,
+           ollama_model: str | None = None, ollama_port: int = 11434,
+           ollama_timeout: int = 120) -> dict:
+    """Generate a pre-change advisory packet from natural-language intent alone."""
+    intent = required_text(intent, "a natural-language change description")
+    if type(top_k) is not int or not 1 <= top_k <= 20:
+        raise ValueError("Choose top_k between 1 and 20.")
+    scope = repo_path(scope)
+    base = index.find(revision)
+    graph = index.graph(base, scope)
+    docs = read_documents(index.connection, base["sha"])
+
+    mined = load_or_mine(index, scope, base["sha"], horizon=horizon)
+    risk_report = causal_file_risk(mined, base["position"])
+
+    history = CoChangeHistory.from_index(index, base["position"], scope)
+    grounded = build_candidate_pool(
+        graph, intent, history,
+        anchors=anchors, scope=scope, pool_limit=pool_limit,
+        documents=docs, embedder=embedder,
+    )
+
+    ranker = _fit_local_ranker(index, base["position"], scope, mined) if train_ranker else HybridImpactRanker.default()
+    ranked_files = ranker.rank(grounded["candidates"], risk_report["files"], top_k=top_k)
+    subsystems = rollup_hierarchy(ranked_files)
+
+    blast_radius, median_mover = _blast_radius_calibration(mined, intent)
+    focus_paths = {row["path"] for row in grounded["anchors"]} | {row["path"] for row in ranked_files}
+    relevant_diagnostics = [
+        item for item in graph.diagnostics
+        if item.get("kind") in PROBLEM_DIAGNOSTICS
+        and (item.get("path") in focus_paths or item.get("kind") == "native_parser_unavailable")
+    ]
+    risk_vec = extract_risk_features(intent, grounded, ranked_files, risk_report, parser_gaps=len(relevant_diagnostics))
+    problem_risk = _problem_risk_summary(ranked_files, risk_report, risk_vec)
+    confidence_gate = abstention_status(
+        blast_radius, grounded["grounding_confidence"],
+        parser_gaps=len(relevant_diagnostics), median_mover_size=median_mover,
+        shift_regime=problem_risk["shift_regime"],
+    )
+
+    llm_plans = None
+    if ollama_model:
+        anchor_paths = [row["path"] for row in grounded["anchors"][:4]]
+        if anchor_paths:
+            from ..local_model import draft
+            from ..planning import compare
+
+            draft_request = {
+                "base_sha": base["sha"], "scope": scope, "anchor_paths": anchor_paths,
+                "task": {"id": f"advise-{base['sha'][:8]}", "intent": intent,
+                         "acceptance_checks": ["Existing and task-specific checks pass without new call cycles"]},
+            }
+            drafted, meta = draft(index, draft_request, ollama_model, ollama_port, ollama_timeout)
+            llm_plans = {"status": "available", "model_run": meta, "comparison": compare(index, drafted, [])}
+        else:
+            llm_plans = {"status": "unavailable", "reason": "No anchor paths could be grounded for LLM drafting."}
+
+    payload = {
+        "schema": SCHEMA,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "index": index_identity(index),
+        "base_sha": base["sha"],
+        "base_graph_sha256": sha256(str(base["graph"]).encode()).hexdigest(),
+        "scope": scope,
+        "intent": intent,
+        "grounding": {
+            "inferred_anchors": grounded["inferred_anchors"],
+            "confidence": grounded["grounding_confidence"],
+            "anchors": grounded["anchors"],
+            "candidate_pool_size": len(grounded["candidates"]),
+            "tracked_files": grounded["tracked_files"],
+            "history_precedents": grounded["history_precedents"],
+        },
+        "impact": {
+            "ranker_mode": ranker.mode,
+            "ranker_training_queries": ranker.training_queries,
+            "ranker_penalty": ranker.penalty,
+            "files": ranked_files,
+            "subsystems": subsystems,
+        },
+        "blast_radius": blast_radius,
+        "problem_risk": problem_risk,
+        "confidence_gate": confidence_gate,
+        "coverage": {
+            "diagnostic_count": len(relevant_diagnostics),
+            "diagnostics": relevant_diagnostics[:10],
+        },
+    }
+    if llm_plans is not None:
+        payload["llm_plans"] = llm_plans
+    if include_llm_context:
+        payload["llm_context"] = pack_llm_context(payload)
+    return payload | {"packet_sha256": json_sha256(payload)}

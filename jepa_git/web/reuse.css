@@ -1,0 +1,38 @@
+.reuse-page { max-width: 1380px; margin: auto; padding: 34px clamp(14px, 4vw, 48px) 60px; }
+.reuse-page h1 { font-size: clamp(26px, 3vw, 38px); letter-spacing: -.025em; }
+.reuse-page h2 { font-size: 18px; }
+.intro { margin: 8px 0 24px; color: var(--secondary); }
+.planner { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.plan-panel, .result-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: clamp(14px, 3vw, 23px); min-width: 0; }
+.result-panel { min-height: 225px; }
+#reuse-form { display: grid; gap: 13px; margin-top: 20px; }
+#reuse-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+#reuse-form small { color: var(--secondary); font-weight: 400; }
+#reuse-form select, #reuse-form input { width: 100%; }
+#reuse-form input, #reuse-form select { min-height: 36px; }
+.contract-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.reuse-page textarea { width: 100%; border: 1px solid #33465e; border-radius: 6px; background: #101824; color: inherit; padding: 10px; font: inherit; resize: vertical; }
+.results-header, .actions, .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.results-header { justify-content: space-between; gap: 12px; }
+.status { margin: 12px 0; color: var(--secondary); font-size: 13px; line-height: 1.55; }
+.coverage { display: grid; gap: 5px; border-radius: 8px; padding: 11px 14px; background: #192538; color: var(--secondary); font-size: 13px; }
+.coverage code, .location, .signature { font-family: var(--mono); overflow-wrap: anywhere; }
+.candidate-list { display: grid; gap: 9px; list-style: none; margin: 13px 0; padding: 0; }
+.candidate { border: 1px solid #2c3d54; border-radius: 9px; padding: 13px; display: grid; gap: 8px; }
+.candidate h3 { margin: 0; overflow-wrap: anywhere; font-size: 15px; }
+.location, .candidate p, .candidate ul { color: var(--secondary); font-size: 12px; line-height: 1.55; }
+.candidate ul { margin: 0; padding-left: 17px; overflow-wrap: anywhere; }
+.signature { font-size: 12px; background: #101824; border-radius: 5px; padding: 7px; }
+.badge { border-radius: 4px; padding: 3px 6px; color: #d9e5f8; background: #253852; font-size: 11px; }
+.badge.passed { background: #1a3c35; color: #a5f0d4; }
+.badge.failed { background: #4a2935; color: #ffb9c9; }
+.badge.unknown { background: #463a24; color: #f5d99b; }
+.reuse-page details { border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
+.reuse-page summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.json-label { display: block; font-size: 12px; color: var(--secondary); margin: 10px 0; }
+#packet { font: 12px/1.5 var(--mono); }
+@media (max-width: 720px) { .planner { grid-template-columns: 1fr; } }
+@media (max-width: 490px) {
+  .app-bar { height: auto; min-height: 65px; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+  .app-bar .source-label { order: 1; width: 100%; }
+}

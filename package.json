@@ -1,0 +1,8 @@
+{
+  "name": "jepa-git",
+  "private": true,
+  "description": "TypeScript analysis for the Git project graph",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

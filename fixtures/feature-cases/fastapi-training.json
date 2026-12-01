@@ -1,0 +1,30 @@
+[
+  {
+    "revision": "a62b1682e0412a158fd7c8644bcd43dcc739f086",
+    "intent": "Cover rejection when a caller without sufficient privileges tries to delete another user.",
+    "component_type": "account deletion test", "kind": "function", "action": "test",
+    "anchor": "backend/app/tests/api/routes/test_users.py",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/690"}
+  },
+  {
+    "revision": "03eb49aa4d433fb9cb462a191c796396e3fa6b5e",
+    "intent": "Allow account updates that preserve the user's current email address.",
+    "component_type": "account update validation", "kind": "function", "action": "fix",
+    "anchor": "backend/app/api/routes/users.py",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/696"}
+  },
+  {
+    "revision": "c31a12c0fb8ec5f8f6efd2b81ce65ade1058ceb7",
+    "intent": "Keep the items page responsive while its query loads.",
+    "component_type": "items loading UI", "kind": "function", "action": "feat",
+    "anchor": "frontend/src/routes/_layout/items.tsx",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1167"}
+  },
+  {
+    "revision": "472e0f254bdd9df866fa69d2837d143a02ae2abd",
+    "intent": "Use a loading skeleton while retrieving members for the admin screen.",
+    "component_type": "members loading UI", "kind": "function", "action": "feat",
+    "anchor": "frontend/src/routes/_layout/admin.tsx",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1174"}
+  }
+]

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "simplify-flash-fault-reporting",
+    "revision": "d229695f2162a41bfa614f175798fa56a5f1c969",
+    "observed": "b18158f705dcff53f76f37733dea5154f1b32444",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/b18158f705dcff53f76f37733dea5154f1b32444"},
+    "label_source": {"kind": "observed_placement", "evidence": "Only the flash class source changed."},
+    "proposal": {
+      "intent": "Simplify the formatting of the LED flash fault attribute while preserving the list of reported faults.",
+      "component_type": "flash fault formatter", "kind": "function", "action": "refactor",
+      "candidates": ["drivers/leds/led-class.c", "drivers/leds/led-class-flash.c"]
+    },
+    "acceptable": ["drivers/leds/led-class-flash.c"]
+  },
+  {
+    "id": "lpg-firmware-node-parsing",
+    "revision": "52931e38d7eeb28bacc5e7fef2afddd08baa0ecb",
+    "observed": "cfa0b7d98f3f5b731470ea9b6a6d4825aea1687e",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/cfa0b7d98f3f5b731470ea9b6a6d4825aea1687e"},
+    "label_source": {"kind": "observed_placement", "evidence": "Only the Qualcomm LPG driver changed its property parsing."},
+    "proposal": {
+      "intent": "Read the Qualcomm LPG LED and channel properties through the generic firmware-node interface.",
+      "component_type": "LED property parser", "kind": "function", "action": "refactor",
+      "candidates": ["drivers/leds/rgb/leds-qcom-lpg.c", "drivers/leds/led-class-multicolor.c"]
+    },
+    "acceptable": ["drivers/leds/rgb/leds-qcom-lpg.c"]
+  },
+  {
+    "id": "chromeos-led-trigger-offload",
+    "revision": "8e04e5382aa989ae9a36dc0cb3f3c90347d5607f",
+    "observed": "b366a50d39d13f8230f959b457abcaeba1e7d121",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/b366a50d39d13f8230f959b457abcaeba1e7d121"},
+    "label_source": {"kind": "observed_placement", "evidence": "The ChromeOS EC driver supplied the offload callback for its own trigger."},
+    "proposal": {
+      "intent": "Report when the ChromeOS EC automatic LED trigger is running in hardware.",
+      "component_type": "hardware offload callback", "kind": "function", "action": "feat",
+      "candidates": ["drivers/leds/led-triggers.c", "drivers/leds/leds-cros_ec.c"]
+    },
+    "acceptable": ["drivers/leds/leds-cros_ec.c"]
+  },
+  {
+    "id": "notify-led-hardware-control-change",
+    "revision": "7b9a609575615a3ba18a31a95282e756e34bd506",
+    "observed": "05b4738b0078f7d6f154f68068a11c8a0635e9df",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/05b4738b0078f7d6f154f68068a11c8a0635e9df"},
+    "label_source": {"kind": "observed_placement", "evidence": "The shared notification function landed in the trigger core. The same patch also changed class wiring and the public header."},
+    "proposal": {
+      "intent": "Give LED drivers a common way to tell the core that hardware has entered or exited automatic trigger control.",
+      "component_type": "LED hardware notification interface", "kind": "function", "action": "feat",
+      "candidates": ["drivers/leds/led-triggers.c", "drivers/leds/led-class.c"]
+    },
+    "acceptable": ["drivers/leds/led-triggers.c"]
+  }
+]

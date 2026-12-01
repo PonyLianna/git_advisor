@@ -1,0 +1,52 @@
+{
+  "flask-blueprint-iteration": {
+    "family": "flask",
+    "task": "Replace recursive blueprint ancestor collection so names deeper than the Python recursion limit work. Preserve the leaf-first order, including names with empty components.",
+    "alternatives": [
+      {"id": "loop-in-place", "description": "Replace the self-call in _split_blueprint_path with a loop over successive parent names.", "paths": ["src/flask/helpers.py"], "declarations": [
+        {"change": "remove", "relation": "CALLS", "source": {"path": "src/flask/helpers.py", "kind": "function", "name": "_split_blueprint_path"}, "target": {"path": "src/flask/helpers.py", "kind": "function", "name": "_split_blueprint_path"}}
+      ]},
+      {"id": "iterable-paths", "description": "Extract a private generator yielding successive names, then materialize it in _split_blueprint_path in place of the self-call.", "paths": ["src/flask/helpers.py"], "declarations": [
+        {"change": "remove", "relation": "CALLS", "source": {"path": "src/flask/helpers.py", "kind": "function", "name": "_split_blueprint_path"}, "target": {"path": "src/flask/helpers.py", "kind": "function", "name": "_split_blueprint_path"}},
+        {"change": "add", "node": {"path": "src/flask/helpers.py", "kind": "function", "name": "_iter_blueprint_paths"}}
+      ]}
+    ]
+  },
+  "flask-template-compilation": {
+    "family": "flask",
+    "task": "Share compilation of literal templates between rendering and streaming. Keep the app's configured Jinja environment, original context behavior, and streaming semantics.",
+    "alternatives": [
+      {"id": "templating-helper", "description": "Use a private string compilation helper in the templating module and call it from both existing entry points.", "paths": ["src/flask/templating.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/flask/templating.py", "kind": "function", "name": "_compile_template_string"}}
+      ]},
+      {"id": "shared-compilation-helper", "description": "Put compilation in Flask's existing helpers module. Pass the current environment through so the helper can be reused from other entry points.", "paths": ["src/flask/templating.py", "src/flask/helpers.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/flask/helpers.py", "kind": "function", "name": "_compile_template_string"}}
+      ]}
+    ]
+  },
+  "httpx-query-key-prefix": {
+    "family": "httpx",
+    "task": "Add QueryParams.keys_with_prefix(prefix) returning matching query keys in their existing insertion order. Keep comparisons case-sensitive, include an empty prefix, and list repeated keys once.",
+    "alternatives": [
+      {"id": "scan-query-mapping", "description": "Implement keys_with_prefix by iterating over the existing internal query mapping keys.", "paths": ["httpx/_urls.py"], "declarations": [
+        {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.keys_with_prefix"}}
+      ]},
+      {"id": "reuse-keys-view", "description": "Implement keys_with_prefix by filtering keys returned by the existing QueryParams.keys method.", "paths": ["httpx/_urls.py"], "declarations": [
+        {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.keys_with_prefix"}},
+        {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.keys_with_prefix"}, "target": {"path": "httpx/_urls.py", "kind": "function", "name": "QueryParams.keys"}}
+      ]}
+    ]
+  },
+  "pytest-byte-backslashes": {
+    "family": "pytest",
+    "task": "Add an opt-in escape_byte_backslashes flag to ascii_escaped so literal backslashes in bytes can be visually distinguished from generated escape sequences. Keep the default byte output and all string output unchanged.",
+    "alternatives": [
+      {"id": "shared-ascii-conversion", "description": "Extract conversion of bytes or text to intermediate ASCII into one helper. Handle byte backslashes there before conversion and keep the final control translation in ascii_escaped.", "paths": ["src/_pytest/compat.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_as_ascii_text"}}
+      ]},
+      {"id": "byte-branch-helper", "description": "Keep str handling as-is and delegate only the bytes conversion and optional backslash doubling to a helper.", "paths": ["src/_pytest/compat.py"], "declarations": [
+        {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_escape_ascii_bytes"}}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jepa-git"
+version = "0.1.0"
+description = "Local pre-change advisor, structural refactor verifier, targeted test selector, and MCP server built on Git architecture graphs"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+keywords = ["git", "static-analysis", "mcp", "refactoring", "test-selection", "llm-agent", "world-model"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Version Control :: Git",
+]
+
+[project.optional-dependencies]
+embeddings = ["numpy>=1.26,<3"]
+ml = ["numpy>=1.26,<3", "scikit-learn>=1.5,<2"]
+native = ["tree-sitter>=0.25,<0.28", "tree-sitter-c>=0.23,<0.25", "tree-sitter-cpp>=0.23,<0.24"]
+
+[project.urls]
+Homepage = "https://github.com/PonyLianna/git_advisor"
+Repository = "https://github.com/PonyLianna/git_advisor"
+Issues = "https://github.com/PonyLianna/git_advisor/issues"
+
+[project.scripts]
+jepa-git = "jepa_git.__main__:main"
+
+[tool.setuptools]
+packages = ["jepa_git", "jepa_git.advisor"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+jepa_git = ["*.cjs", "web/*.css", "web/*.html", "web/*.js"]

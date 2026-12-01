@@ -1,0 +1,471 @@
+"""Zero-LLM natural-language intent grounding, incremental co-change, candidate pooling, and hierarchy."""
+
+from collections import Counter, defaultdict
+from math import log
+from pathlib import PurePosixPath
+from typing import Callable
+
+from ..dependency_paths import Hop, adjacency, distances_and_paths
+from ..direction import HALF_LIFE, role
+from ..documents import read as read_documents
+from ..graph import Graph
+from ..index import Index
+from ..placement import repo_path
+from ..project_space import words
+from ..snapshots import CommitEntry, load_commit_history
+
+
+DEFAULT_POOL_LIMIT = 32
+DEFAULT_ANCHOR_LIMIT = 3
+BM25_K1 = 1.5
+BM25_B = 0.75
+MAX_COCHANGE_FILES = 32
+ACTION_NOISE_WORDS = frozenset({
+    "fix", "fixed", "fixes", "fixing", "bug", "bugs", "issue", "issues",
+    "feat", "feature", "refactor", "refactored", "refactoring", "chore",
+    "remove", "removed", "delete", "deleted", "move", "moved", "rename", "renamed",
+    "improve", "improved", "clean", "cleanup", "support", "logic", "code", "file", "files",
+    "handle", "handling", "error", "errors",
+})
+
+# Keep alias for backward compatibility
+HistoricalCommit = CommitEntry
+DenseEmbedder = Callable[[list[str]], object]
+
+
+def content_tokens(text: str) -> list[str]:
+    raw = words(text)
+    filtered = [t for t in raw if t not in ACTION_NOISE_WORDS]
+    return filtered or raw
+
+
+class BM25Index:
+    """Pure-Python Okapi BM25 scorer with O(1) incremental insertion and inverted-index lookup."""
+
+    def __init__(self, documents: dict[str, list[str]] | None = None, *,
+                 k1: float = BM25_K1, b: float = BM25_B):
+        self.k1 = k1
+        self.b = b
+        self.tfs: dict[str, Counter[str]] = {}
+        self.lengths: dict[str, int] = {}
+        self.df: Counter[str] = Counter()
+        self.postings: dict[str, list[tuple[str, int]]] = defaultdict(list)
+        self._total_length = 0
+        self._idf_dirty = True
+        self.idf: dict[str, float] = {}
+        if documents:
+            for key in sorted(documents):
+                self.add(key, documents[key])
+
+    def add(self, key: str, tokens: list[str]) -> None:
+        if key in self.tfs:
+            return
+        tf = Counter(tokens)
+        self.tfs[key] = tf
+        self.lengths[key] = len(tokens)
+        self._total_length += len(tokens)
+        for term, freq in tf.items():
+            self.df[term] += 1
+            self.postings[term].append((key, freq))
+        self._idf_dirty = True
+
+    def _refresh_idf(self) -> None:
+        if not self._idf_dirty:
+            return
+        n = len(self.tfs)
+        self.idf = {
+            term: log(1.0 + (n - freq + 0.5) / (freq + 0.5))
+            for term, freq in self.df.items()
+        }
+        self._idf_dirty = False
+
+    def score(self, query_text: str) -> dict[str, float]:
+        query_terms = content_tokens(query_text)
+        n = len(self.tfs)
+        if not query_terms or not n:
+            return {}
+        self._refresh_idf()
+        unique_terms = list(dict.fromkeys(query_terms))
+        avg_len = max(self._total_length / n, 1.0)
+        scores: dict[str, float] = {}
+        k1 = self.k1
+        b = self.b
+        k1_plus = k1 + 1.0
+        one_minus_b = 1.0 - b
+        for term in unique_terms:
+            posting = self.postings.get(term)
+            if not posting:
+                continue
+            idf = self.idf.get(term, 0.0)
+            if idf <= 0.0:
+                continue
+            for key, freq in posting:
+                doc_len = self.lengths[key]
+                denom = freq + k1 * (one_minus_b + b * (doc_len / avg_len))
+                scores[key] = scores.get(key, 0.0) + idf * (freq * k1_plus) / denom
+        return scores
+
+
+class CoChangeHistory:
+    """Strictly causal commit-text retrieval and file co-change history with incremental updates.
+
+    Stores unnormalized decay-scaled weights relative to position 0 (`2^(pos / half_life)`),
+    so advancing `cutoff_position` via `advance(commit)` is O(1) per commit without rebuilding
+    the BM25 index or rescaling all earlier pairs!
+    """
+
+    def __init__(self, commits: list[CommitEntry] = (), cutoff_position: int = 0, *,
+                 half_life: int = HALF_LIFE, max_files_per_commit: int = MAX_COCHANGE_FILES):
+        self.cutoff_position = cutoff_position
+        self.half_life = half_life
+        self.max_files_per_commit = max_files_per_commit
+        self.commits: list[CommitEntry] = []
+        self.commit_by_sha: dict[str, CommitEntry] = {}
+        self.subject_index = BM25Index()
+        # Store weights scaled by 2^((pos - anchor_pos) / half_life) so relative ratios are invariant to cutoff!
+        self._ref_pos = max(0, cutoff_position)
+        self.file_freq: dict[str, float] = defaultdict(float)
+        self.pair_weight: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        for row in commits:
+            if 0 < row.position <= cutoff_position and row.files:
+                self.advance(row)
+
+    def advance(self, commit: CommitEntry) -> None:
+        """Incrementally ingest a new causal commit at `commit.position`."""
+        if not commit.files or commit.sha in self.commit_by_sha:
+            return
+        if commit.position > self.cutoff_position:
+            self.cutoff_position = commit.position
+        self.commits.append(commit)
+        self.commit_by_sha[commit.sha] = commit
+        self.subject_index.add(commit.sha, words(commit.subject))
+        # Relative decay weight (bounded safely around _ref_pos)
+        scale = 2.0 ** ((commit.position - self._ref_pos) / self.half_life)
+        for path in commit.files:
+            self.file_freq[path] += scale
+        if 1 < len(commit.files) <= self.max_files_per_commit:
+            step = scale / len(commit.files)
+            files = commit.files
+            for i, left in enumerate(files):
+                for right in files[i + 1:]:
+                    self.pair_weight[left][right] += step
+                    self.pair_weight[right][left] += step
+
+    @classmethod
+    def from_index(cls, index: Index, cutoff_position: int, scope: str = ".", *,
+                   half_life: int = HALF_LIFE) -> "CoChangeHistory":
+        commits = load_commit_history(index, cutoff_position, scope)
+        return cls(commits, cutoff_position, half_life=half_life)
+
+    def intent_file_scores(self, intent: str, tracked: set[str], *,
+                           neighbor_commits: int = 15) -> tuple[dict[str, float], list[dict]]:
+        raw = self.subject_index.score(intent)
+        if not raw:
+            return {}, []
+        ranked = sorted(
+            raw.items(),
+            key=lambda item: (
+                item[1] * (2.0 ** (-max(0, self.cutoff_position - self.commit_by_sha[item[0]].position) / self.half_life)),
+                self.commit_by_sha[item[0]].position,
+            ),
+            reverse=True,
+        )[:neighbor_commits]
+        file_scores: dict[str, float] = defaultdict(float)
+        precedents: list[dict] = []
+        for sha, bm25_val in ranked:
+            commit = self.commit_by_sha[sha]
+            weight = bm25_val * (2.0 ** (-max(0, self.cutoff_position - commit.position) / self.half_life))
+            matched_files = [path for path in commit.files if path in tracked]
+            if not matched_files:
+                continue
+            share = weight / max(1, len(matched_files))
+            for path in matched_files:
+                file_scores[path] += share
+            precedents.append({"sha": sha, "subject": commit.subject, "weight": round(weight, 4), "files": matched_files[:6]})
+        top = max(file_scores.values(), default=0.0)
+        if top > 0:
+            file_scores = {path: score / top for path, score in file_scores.items()}
+        return dict(file_scores), precedents[:5]
+
+    def cochange_scores(self, anchors: tuple[str, ...], tracked: set[str]) -> dict[str, float]:
+        scores: dict[str, float] = defaultdict(float)
+        anchor_set = set(anchors)
+        norm_shift = 2.0 ** ((self.cutoff_position - self._ref_pos) / self.half_life)
+        for anchor in anchors:
+            a_freq = self.file_freq.get(anchor, 0.0) / norm_shift
+            denom = (a_freq + 1.0) ** 0.5
+            for neighbor, weight in self.pair_weight.get(anchor, {}).items():
+                if neighbor in tracked and neighbor not in anchor_set:
+                    n_freq = self.file_freq.get(neighbor, 0.0) / norm_shift
+                    scores[neighbor] += (weight / norm_shift) / (denom * (n_freq + 1.0) ** 0.5)
+        top = max(scores.values(), default=0.0)
+        if top > 0:
+            scores = {path: val / top for path, val in scores.items()}
+        return dict(scores)
+
+
+def file_corpus(graph: Graph, tracked: set[str], documents: dict[str, str] | None = None) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    tokens: dict[str, list[str]] = {path: [] for path in tracked}
+    symbols: dict[str, list[str]] = defaultdict(list)
+    for path in tracked:
+        posix = PurePosixPath(path)
+        tokens[path].extend(words(path) + words(posix.stem))
+    for node in graph.nodes.values():
+        if node.path in tokens and node.kind not in {"module", "file", "symlink", "submodule"}:
+            symbols[node.path].append(node.name)
+            tokens[node.path].extend(words(node.name))
+    if documents:
+        for path, body in documents.items():
+            if path in tokens and body:
+                tokens[path].extend(words(body[:4000]))
+    return tokens, dict(symbols)
+
+
+def _blend_dense_scores(intent: str, paths: list[str], tokens: dict[str, list[str]],
+                        lexical: dict[str, float], embedder: DenseEmbedder | None) -> dict[str, float]:
+    if embedder is None or not paths:
+        return lexical
+    import numpy as np
+
+    texts = [intent] + [" ".join(tokens[path][:128]) or path for path in paths]
+    vectors = np.asarray(embedder(texts), dtype=float)
+    if vectors.ndim != 2 or vectors.shape[0] != len(texts):
+        raise ValueError("Dense embedder must return a 2D array with one row per input text.")
+    unit = vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
+    sims = np.maximum(0.0, unit[1:] @ unit[0])
+    top_lex = max(lexical.values(), default=0.0)
+    blended = {}
+    for path, dense_sim in zip(paths, sims.tolist(), strict=True):
+        lex_norm = (lexical.get(path, 0.0) / top_lex) if top_lex > 0 else 0.0
+        score = 0.6 * lex_norm + 0.4 * dense_sim
+        if score > 0:
+            blended[path] = score
+    return blended
+
+
+def subsystem_for(path: str, scope: str = ".", depth: int = 2) -> str:
+    parent = PurePosixPath(path).parent
+    if str(parent) == ".":
+        return "."
+    prefix = [] if scope in {"", "."} else list(PurePosixPath(scope).parts)
+    return "/".join(parent.parts[:len(prefix) + depth]) or "."
+
+
+def shared_prefix_ratio(left: str, right: str) -> float:
+    a, b = PurePosixPath(left).parent.parts, PurePosixPath(right).parent.parts
+    if not a and not b:
+        return 1.0
+    common = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        common += 1
+    return common / max(len(a), len(b), 1)
+
+
+def _witness_trail(path: str, predecessors: dict[str, tuple[str, Hop]]) -> list[dict]:
+    trail = []
+    cursor = path
+    while cursor in predecessors:
+        prev, hop = predecessors[cursor]
+        trail.append({
+            "from": prev, "target": hop.target, "relation": hop.relation,
+            "direction": hop.direction, "path": hop.evidence_path, "line": hop.line,
+        })
+        cursor = prev
+    return trail[::-1]
+
+
+def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | None = None, *,
+                         anchors: tuple[str, ...] = (), scope: str = ".",
+                         anchor_limit: int = DEFAULT_ANCHOR_LIMIT,
+                         pool_limit: int = DEFAULT_POOL_LIMIT,
+                         exclude_anchors: bool = False,
+                         documents: dict[str, str] | None = None,
+                         embedder: DenseEmbedder | None = None) -> dict:
+    tracked = {node.path for node in graph.nodes.values() if node.kind == "file"}
+    if not tracked:
+        return {
+            "anchors": [], "inferred_anchors": True, "grounding_confidence": "none",
+            "candidates": [], "history_precedents": [], "tracked_files": 0,
+        }
+
+    tokens, symbols = file_corpus(graph, tracked, documents)
+    bm25 = BM25Index(tokens)
+    raw_lexical = bm25.score(intent)
+    lexical = _blend_dense_scores(intent, sorted(tracked), tokens, raw_lexical, embedder)
+    top_lex = max(lexical.values(), default=0.0)
+    lex_norm = {path: (val / top_lex) for path, val in lexical.items()} if top_lex > 0 else {}
+
+    hist_scores, precedents = history.intent_file_scores(intent, tracked) if history is not None else ({}, [])
+    links = adjacency(graph, tracked)
+    in_degree: Counter[str] = Counter()
+    out_degree: Counter[str] = Counter()
+    for src, hops in links.items():
+        for hop in hops:
+            (out_degree if hop.direction == "dependency" else in_degree)[src] += 1
+
+    inferred = not anchors
+    if anchors:
+        chosen_anchors = tuple(dict.fromkeys(path for path in anchors if path in tracked))
+    else:
+        ranked_anchors = sorted(
+            tracked,
+            key=lambda p: (-(0.65 * lex_norm.get(p, 0.0) + 0.35 * hist_scores.get(p, 0.0)),
+                           -(in_degree[p] + out_degree[p]), p),
+        )
+        matched = [p for p in ranked_anchors if lex_norm.get(p, 0.0) > 0 or hist_scores.get(p, 0.0) > 0]
+        chosen_anchors = tuple((matched or ranked_anchors)[:anchor_limit])
+
+    c_terms = set(content_tokens(intent))
+    anchor_union = set().union(*(tokens[p] for p in chosen_anchors)) if chosen_anchors else set()
+    best_overlap = max((len(c_terms & set(tokens[p])) for p in chosen_anchors), default=0)
+    union_overlap = len(c_terms & anchor_union)
+    union_cov = (union_overlap / len(c_terms)) if c_terms else 0.0
+    if best_overlap >= 2 or (union_overlap >= 2 and union_cov >= 0.3) or (best_overlap >= 1 and union_cov >= 0.5):
+        confidence = "high"
+    elif union_overlap >= 1 or max((hist_scores.get(p, 0.0) for p in chosen_anchors), default=0.0) > 0.0:
+        confidence = "low"
+    else:
+        confidence = "none"
+
+    cochange = history.cochange_scores(chosen_anchors, tracked) if history is not None and chosen_anchors else {}
+    undir_dist, undir_wit = distances_and_paths(links, chosen_anchors, max_hops=3)
+    dep_dist, dep_wit = distances_and_paths(links, chosen_anchors, direction="dependency", max_hops=3)
+    caller_dist, caller_wit = distances_and_paths(links, chosen_anchors, direction="dependent", max_hops=3)
+
+    sources_by_path: dict[str, set[str]] = defaultdict(set)
+    anchor_set = set(chosen_anchors)
+    anchor_parents = {str(PurePosixPath(p).parent) for p in chosen_anchors}
+
+    def nominate(paths_iter, label: str, limit: int) -> None:
+        count = 0
+        for p in paths_iter:
+            if p not in tracked or (exclude_anchors and p in anchor_set):
+                continue
+            sources_by_path[p].add(label)
+            count += 1
+            if count >= limit:
+                break
+
+    if not exclude_anchors:
+        nominate(chosen_anchors, "anchor", anchor_limit)
+    nominate((p for p, _ in sorted(lex_norm.items(), key=lambda kv: (-kv[1], kv[0]))), "bm25", 10)
+    nominate((p for p, _ in sorted(hist_scores.items(), key=lambda kv: (-kv[1], kv[0]))), "history", 10)
+    nominate((p for p, _ in sorted(cochange.items(), key=lambda kv: (-kv[1], kv[0]))), "cochange", 10)
+    nominate((p for p, d in sorted(caller_dist.items(), key=lambda kv: (kv[1], kv[0])) if d > 0), "dependent_path", 10)
+    nominate((p for p, d in sorted(dep_dist.items(), key=lambda kv: (kv[1], kv[0])) if d > 0), "dependency_path", 10)
+    nominate((p for p, d in sorted(undir_dist.items(), key=lambda kv: (kv[1], kv[0])) if d > 0), "graph_path", 10)
+    nominate(sorted(p for p in tracked if str(PurePosixPath(p).parent) in anchor_parents and p not in anchor_set), "sibling", 8)
+
+    hist_order = {p: idx for idx, (p, _) in enumerate(sorted(hist_scores.items(), key=lambda kv: (-kv[1], kv[0])))}
+    cochange_order = {p: idx for idx, (p, _) in enumerate(sorted(cochange.items(), key=lambda kv: (-kv[1], kv[0])))}
+
+    selected_paths = sorted(
+        sources_by_path,
+        key=lambda p: (
+            -(p in anchor_set),
+            -(lex_norm.get(p, 0.0) + hist_scores.get(p, 0.0) + cochange.get(p, 0.0)
+              + (1.0 / (1 + undir_dist[p]) if p in undir_dist else 0.0)),
+            -len(sources_by_path[p]),
+            p,
+        ),
+    )[:pool_limit]
+
+    query_terms = set(words(intent))
+    candidates = []
+    for path in selected_paths:
+        best_witness = (
+            _witness_trail(path, caller_wit) if path in caller_wit
+            else _witness_trail(path, dep_wit) if path in dep_wit
+            else _witness_trail(path, undir_wit) if path in undir_wit
+            else []
+        )
+        candidates.append({
+            "path": path,
+            "subsystem": subsystem_for(path, scope),
+            "is_anchor": path in anchor_set,
+            "sources": sorted(sources_by_path[path]),
+            "bm25_norm": round(lex_norm.get(path, 0.0), 4),
+            "history_score": round(hist_scores.get(path, 0.0), 4),
+            "history_rank": hist_order.get(path),
+            "cochange_score": round(cochange.get(path, 0.0), 4),
+            "cochange_rank": cochange_order.get(path),
+            "undirected_hops": undir_dist.get(path),
+            "dependent_hops": caller_dist.get(path),
+            "dependency_hops": dep_dist.get(path),
+            "same_package": str(PurePosixPath(path).parent) in anchor_parents,
+            "shared_prefix_ratio": round(max((shared_prefix_ratio(path, anc) for anc in chosen_anchors), default=0.0), 4),
+            "in_degree": in_degree[path],
+            "out_degree": out_degree[path],
+            "symbol_count": len(symbols.get(path, [])),
+            "role": role(PurePosixPath(path)),
+            "matched_symbols": [name for name in symbols.get(path, []) if set(words(name)) & query_terms][:5],
+            "witness_path": best_witness,
+        })
+
+    anchor_details = [{
+        "path": path,
+        "subsystem": subsystem_for(path, scope),
+        "bm25_norm": round(lex_norm.get(path, 0.0), 4),
+        "history_score": round(hist_scores.get(path, 0.0), 4),
+        "matched_symbols": [name for name in symbols.get(path, []) if set(words(name)) & query_terms][:5],
+    } for path in chosen_anchors]
+
+    return {
+        "anchors": anchor_details,
+        "inferred_anchors": inferred,
+        "grounding_confidence": confidence,
+        "candidates": candidates,
+        "history_precedents": precedents,
+        "tracked_files": len(tracked),
+    }
+
+
+def rollup_hierarchy(ranked_candidates: list[dict], *, outside_probability: float = 0.0) -> list[dict]:
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for item in ranked_candidates:
+        grouped[item["subsystem"]].append(item)
+
+    subsystems = []
+    total_mass = sum(max(0.0, float(item.get("score", 0.0))) for item in ranked_candidates) + max(0.0, outside_probability)
+    for name, members in grouped.items():
+        none_prob, mass = 1.0, 0.0
+        for member in members:
+            p = min(1.0, max(0.0, float(member.get("probability", member.get("score", 0.0)))))
+            none_prob *= (1.0 - p)
+            mass += max(0.0, float(member.get("score", 0.0)))
+        subsystems.append({
+            "subsystem": name,
+            "probability": round(1.0 - none_prob, 4),
+            "share": round(mass / total_mass, 4) if total_mass > 0 else 0.0,
+            "candidate_files": [m["path"] for m in members],
+            "file_count": len(members),
+        })
+    if outside_probability > 0.0:
+        subsystems.append({
+            "subsystem": "<outside_index>",
+            "probability": round(min(1.0, outside_probability), 4),
+            "share": round(outside_probability / total_mass, 4) if total_mass > 0 else 0.0,
+            "candidate_files": [],
+            "file_count": 0,
+        })
+    subsystems.sort(key=lambda row: (-row["probability"], -row["share"], row["subsystem"]))
+    return subsystems
+
+
+def ground_from_index(index: Index, revision: str | None, intent: str, *,
+                      scope: str = ".", anchors: tuple[str, ...] = (),
+                      pool_limit: int = DEFAULT_POOL_LIMIT,
+                      exclude_anchors: bool = False,
+                      embedder: DenseEmbedder | None = None) -> dict:
+    row = index.find(revision)
+    scope = repo_path(scope)
+    graph = index.graph(row, scope)
+    docs = read_documents(index.connection, row["sha"])
+    history = CoChangeHistory.from_index(index, row["position"], scope)
+    return build_candidate_pool(
+        graph, intent, history,
+        anchors=anchors, scope=scope, pool_limit=pool_limit,
+        exclude_anchors=exclude_anchors, documents=docs, embedder=embedder,
+    )

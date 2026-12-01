@@ -1,0 +1,9 @@
+[
+  {
+    "revision": "e264a106d8fc45fd82891cb0c4f8bd9e2c48c152",
+    "intent": "Share the ST1202 channel current ceiling calculation across brightness operations.",
+    "component_type": "channel current helper", "kind": "function", "action": "refactor",
+    "anchor": "drivers/leds/leds-st1202.c",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/e264a106d8fc45fd82891cb0c4f8bd9e2c48c152"}
+  }
+]

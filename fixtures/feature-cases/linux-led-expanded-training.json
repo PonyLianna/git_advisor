@@ -1,0 +1,23 @@
+[
+  {
+    "revision": "35cbd34a6a05cc53882b1b7ca6f338a93ab29fcb",
+    "intent": "Use the ST1202 hardware to blink LEDs without software polling.",
+    "component_type": "hardware blink callback", "kind": "function", "action": "feat",
+    "anchor": "drivers/leds/leds-st1202.c",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/35cbd34a6a05cc53882b1b7ca6f338a93ab29fcb"}
+  },
+  {
+    "revision": "57d0756f1cd0332b003aa2cbac16b9d7753acd59",
+    "intent": "Read the IS31FL32xx driver configuration from generic firmware-node and device properties.",
+    "component_type": "LED property parser", "kind": "function", "action": "refactor",
+    "anchor": "drivers/leds/leds-is31fl32xx.c",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/57d0756f1cd0332b003aa2cbac16b9d7753acd59"}
+  },
+  {
+    "revision": "e264a106d8fc45fd82891cb0c4f8bd9e2c48c152",
+    "intent": "Share the ST1202 channel current ceiling calculation across brightness operations.",
+    "component_type": "channel current helper", "kind": "function", "action": "refactor",
+    "anchor": "drivers/leds/leds-st1202.c",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/e264a106d8fc45fd82891cb0c4f8bd9e2c48c152"}
+  }
+]

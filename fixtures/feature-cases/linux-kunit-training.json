@@ -1,0 +1,16 @@
+[
+  {
+    "revision": "5c7a4741431b0a938dcbd22b90a4dc9a2903fc00",
+    "intent": "Default the KUnit CLI build directory to the configured kernel output directory.",
+    "component_type": "CLI build directory default", "kind": "function", "action": "feat",
+    "anchor": "tools/testing/kunit/kunit.py",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/5c7a4741431b0a938dcbd22b90a4dc9a2903fc00"}
+  },
+  {
+    "revision": "0c5b86c67fb6898d02c8f92de884186297fd302f",
+    "intent": "Add a regression test covering a reported failure in nested KUnit test results.",
+    "component_type": "nested test status regression", "kind": "function", "action": "test",
+    "anchor": "tools/testing/kunit/kunit_tool_test.py",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/0c5b86c67fb6898d02c8f92de884186297fd302f"}
+  }
+]

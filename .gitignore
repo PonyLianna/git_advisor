@@ -1,0 +1,13 @@
+__pycache__/
+.pytest_cache/
+.pilot/
+.benchmark_cache/
+node_modules/
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.jepa.npz
+*.egg-info/
+/build/
+/dist/

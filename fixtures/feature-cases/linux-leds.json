@@ -1,0 +1,28 @@
+[
+  {
+    "id": "ltc3208-display-driver",
+    "revision": "6db5536b3bb71ab303fe7e9b95d77a09702c24a3",
+    "observed": "83858f2b93922e1a6ddb77ed76b18711950f8b0d",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/83858f2b93922e1a6ddb77ed76b18711950f8b0d"},
+    "label_source": {"kind": "observed_placement", "evidence": "The new display brightness driver landed directly under drivers/leds."},
+    "proposal": {
+      "intent": "Expose brightness control for LTC3208 multidisplay LED hardware.",
+      "component_type": "LED display driver", "kind": "file", "action": "feat",
+      "candidates": ["drivers/leds/flash", "drivers/leds"]
+    },
+    "acceptable": ["drivers/leds"]
+  },
+  {
+    "id": "led-trigger-offload-status",
+    "revision": "43b83e7462e8e9b96e14262c0b6aa739f01c38f7",
+    "observed": "8e04e5382aa989ae9a36dc0cb3f3c90347d5607f",
+    "intent_source": {"kind": "retrospective_commit", "url": "https://github.com/torvalds/linux/commit/8e04e5382aa989ae9a36dc0cb3f3c90347d5607f"},
+    "label_source": {"kind": "observed_placement", "evidence": "The sysfs display handler was implemented in the LED trigger core."},
+    "proposal": {
+      "intent": "Let userspace inspect whether the selected LED trigger is handled by hardware.",
+      "component_type": "trigger offload status handler", "kind": "function", "action": "feat",
+      "candidates": ["drivers/leds/led-class.c", "drivers/leds/led-triggers.c"]
+    },
+    "acceptable": ["drivers/leds/led-triggers.c"]
+  }
+]

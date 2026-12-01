@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Compare plans · Project Graph</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/reuse.css">
+  <link rel="stylesheet" href="/planning.css">
+  <script defer src="/planning.js"></script>
+</head>
+<body>
+  <header class="app-bar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◈</span>Project Graph</a>
+    <div class="source-label"><span id="source-dot" class="source-dot"></span><span id="source-name">Loading repository…</span></div>
+    <a class="button" href="/reuse">Reuse planner</a>
+  </header>
+  <main class="reuse-page comparison-page">
+    <h1>Compare implementation plans</h1>
+    <p class="intro">Review alternatives on the same commit and record a choice before editing.</p>
+    <p id="planning-status" class="status" role="status">Loading indexed revisions…</p>
+
+    <details id="setup" class="plan-panel" open>
+      <summary>Task and alternatives</summary>
+      <form id="planning-form" class="plan-form">
+        <div class="base-fields">
+          <label class="field">Commit<select id="base" required></select></label>
+          <label class="field">Task ID<input id="task-id" maxlength="100" placeholder="email-availability" required></label>
+          <label class="field">Forecast scope<input id="scope" value="." maxlength="200" required></label>
+        </div>
+        <label class="field">Task<textarea id="task-intent" rows="2" maxlength="1500" placeholder="What outcome should both alternatives deliver?" required></textarea></label>
+        <label class="field">Acceptance checks <small>One per line</small><textarea id="acceptance" rows="3" maxlength="1500" required></textarea></label>
+        <div class="plan-grid" id="plan-inputs"></div>
+        <button class="button primary" id="compare" type="submit" disabled>Compare alternatives</button>
+      </form>
+    </details>
+
+    <section id="packet-section" hidden aria-labelledby="packet-heading">
+      <div class="results-header">
+        <h2 id="packet-heading">Planning evidence</h2>
+        <div class="actions">
+          <button class="button" id="copy-packet" type="button">Copy evidence</button>
+          <button class="button" id="save-packet" type="button">Save JSON</button>
+        </div>
+      </div>
+      <div class="coverage" id="packet-summary"></div>
+      <div class="plan-grid" id="plan-results"></div>
+      <details class="plan-panel" id="optimizer-panel">
+        <summary>Optimize in embedding space</summary>
+        <form id="optimizer-form" class="plan-form">
+          <label class="field">Target commit <small>Defaults to the current base</small>
+            <input id="optimizer-target" placeholder="Full SHA of an earlier indexed commit"></label>
+          <div class="optimizer-weights">
+            <label class="field">Distance to target<input data-weight="embedding_distance" type="number" value="1" min="0" max="1000" step="any" required></label>
+            <label class="field">Changed graph facts<input data-weight="changed_facts" type="number" value="1" min="0" max="1000" step="any" required></label>
+            <label class="field">New cross-file dependencies<input data-weight="cross_file_additions" type="number" value="2" min="0" max="1000" step="any" required></label>
+            <label class="field">Expected additional facts<input data-weight="residual_median" type="number" value="0" min="0" max="1000" step="any" required></label>
+          </div>
+          <div class="actions">
+            <button class="button primary" type="submit">Simulate and rank changes</button>
+            <button class="button" type="button" id="optimizer-save" disabled>Save embedding JSON</button>
+          </div>
+        </form>
+        <p class="status" role="status" id="optimizer-status"></p>
+        <div id="optimizer-results" hidden>
+          <canvas id="optimizer-plot" aria-label="Projected positions of the base, goal, and alternative graph states"></canvas>
+          <label class="field optimizer-rotation">Rotate 3D projection<input id="optimizer-yaw" type="range" min="-180" max="180" value="35"></label>
+          <div class="plan-grid" id="optimizer-cards"></div>
+        </div>
+      </details>
+      <section class="plan-panel" aria-labelledby="decision-heading">
+        <h2 id="decision-heading">Decision before editing</h2>
+        <div id="saved-decision" hidden></div>
+        <form id="decision-form" class="plan-form">
+          <label class="field">Choice<select id="choice" required></select></label>
+          <label class="field">Rationale<textarea id="rationale" maxlength="2000" rows="3" required></textarea></label>
+          <label class="field">Next checks <small>One per line</small><textarea id="next-checks" maxlength="1500" rows="3" required></textarea></label>
+          <button class="button primary" type="submit">Record decision</button>
+        </form>
+      </section>
+      <details id="packet-json" class="plan-panel">
+        <summary>Evidence JSON for Codex</summary>
+        <textarea id="packet-text" aria-label="Evidence JSON" rows="10" readonly></textarea>
+      </details>
+    </section>
+  </main>
+  <template id="plan-template">
+    <fieldset class="plan-panel">
+      <legend></legend>
+      <label class="field">Plan ID<input data-field="id" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" required></label>
+      <label class="field">Implementation<textarea data-field="intent" rows="3" maxlength="1800" required></textarea></label>
+      <label class="field">Graph anchor<input data-field="anchor" maxlength="200" placeholder="src/package/feature.py" required></label>
+      <label class="field">Files you plan to edit <small>One per line</small><textarea data-field="planned_paths" rows="2" maxlength="1000" required></textarea></label>
+      <label class="field">Impact focus<select data-field="focus">
+        <option value="both">Both directions</option><option value="dependent">Callers and dependents</option>
+        <option value="dependency">Callees and dependencies</option>
+      </select></label>
+      <details class="reuse-fields">
+        <summary>Declared graph changes</summary>
+        <label class="field">Exact additions and removals <small>Optional JSON array</small>
+          <textarea data-field="declarations" rows="4" maxlength="8000" placeholder='[{"change":"add","node":{"path":"helpers.py","kind":"function","name":"read_config"}}]'></textarea>
+        </label>
+      </details>
+      <details class="reuse-fields">
+        <summary>Reuse check</summary>
+        <label class="field">Helper behavior <small>Optional</small><input data-field="reuse-intent" maxlength="500"></label>
+        <div class="contract-fields">
+          <label class="field">Positional arguments<input data-field="positional" type="number" value="0" min="0" max="32"></label>
+          <label class="field">Expected return<select data-field="return_shape">
+            <option value="any">Any</option><option value="text">Text</option><option value="context_manager">Context manager</option><option value="none">None</option>
+          </select></label>
+        </div>
+        <label class="field">Keyword arguments <small>Comma-separated</small><input data-field="keywords" maxlength="300"></label>
+      </details>
+    </fieldset>
+  </template>
+</body>
+</html>

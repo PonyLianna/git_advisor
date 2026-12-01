@@ -1,0 +1,67 @@
+[
+  {
+    "id": "delete-current-user",
+    "revision": "d1cc75903e80dbb18261160fddf38a5eb2ad8b31",
+    "observed": "b81cec8ea54d3bd20af5e02cc4d5baa4fa43ac83",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1179"},
+    "label_source": {"kind": "observed_placement", "evidence": "The new self-service endpoint was mounted in the users router."},
+    "proposal": {
+      "intent": "Allow signed-in users to delete their own account through the API.",
+      "component_type": "self-service account endpoint", "kind": "endpoint", "action": "feat",
+      "candidates": ["backend/app/api/routes/users.py", "backend/app/api/routes/login.py"]
+    },
+    "acceptable": ["backend/app/api/routes/users.py"]
+  },
+  {
+    "id": "field-length-validation",
+    "revision": "df66c1d2ce6f53ec20afaab3f66fb493f6d471e3",
+    "observed": "d421c90af27224dfe14e971e6bb2cf03fa62d084",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1233"},
+    "label_source": {"kind": "observed_placement", "evidence": "The application declared the input limits in the shared models and changed the database schema in a migration."},
+    "proposal": {
+      "intent": "Enforce maximum lengths on shared account and item string inputs.",
+      "component_type": "model field validation", "kind": "function", "action": "feat",
+      "candidates": ["backend/app/api/routes/users.py", "backend/app/models.py"]
+    },
+    "acceptable": ["backend/app/models.py"]
+  },
+  {
+    "id": "paginate-items-screen",
+    "revision": "db7d06b0f8549403ac0febc5b15f74edc91ba74e",
+    "observed": "dda7934ed8bbf0c3d507fb0335d31e53394b955f",
+    "intent_source": {"kind": "retrospective_pr_with_related_earlier_issue", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1239", "related_issue": "https://github.com/fastapi/full-stack-fastapi-template/issues/535", "related_issue_created_at": "2023-09-01T10:37:30Z"},
+    "label_source": {"kind": "observed_placement", "evidence": "The items route acquired the query options helper and page navigation state."},
+    "proposal": {
+      "intent": "Show paginated items and use the API's total count to navigate between pages.",
+      "component_type": "items page query helper", "kind": "function", "action": "feat",
+      "candidates": ["frontend/src/components/Items", "frontend/src/routes/_layout/items.tsx"]
+    },
+    "acceptable": ["frontend/src/routes/_layout/items.tsx"]
+  },
+  {
+    "id": "public-signup-screen",
+    "revision": "7a9920ac7b69ff712960f14fe52275b17dee16a2",
+    "observed": "c147a95563ab36eefe2bd587df55d462ef4ad4d5",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1265"},
+    "label_source": {"kind": "observed_placement", "evidence": "The signup page was added as a public route outside the authenticated layout."},
+    "proposal": {
+      "intent": "Give visitors a public signup page that creates an account through the existing API.",
+      "component_type": "public signup screen", "kind": "file", "action": "feat",
+      "candidates": ["frontend/src/routes", "frontend/src/routes/_layout"]
+    },
+    "acceptable": ["frontend/src/routes"]
+  },
+  {
+    "id": "cascade-delete-migration",
+    "revision": "d4ae12cd9a4a11add07a9856deb8f7a8ffac0eb4",
+    "observed": "269040d670741887cc8efa6a1f6b967799a132d9",
+    "intent_source": {"kind": "retrospective_pr", "url": "https://github.com/fastapi/full-stack-fastapi-template/pull/1276"},
+    "label_source": {"kind": "observed_placement", "evidence": "The code added a versioned Alembic migration and updated the relationship model."},
+    "proposal": {
+      "intent": "Roll out database-level cascade deletion for existing account and item relationships with a deployable migration.",
+      "component_type": "schema migration", "kind": "file", "action": "refactor",
+      "candidates": ["backend/app/alembic/versions", "backend/app/api/routes"]
+    },
+    "acceptable": ["backend/app/alembic/versions"]
+  }
+]

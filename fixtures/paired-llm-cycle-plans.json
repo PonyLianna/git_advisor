@@ -1,0 +1,44 @@
+{
+  "flask-env-config-mode": {
+    "family": "flask",
+    "task": "Allow Config.from_pyfile(filename, envvar=True) to interpret filename as the name of an environment variable. Preserve normal file loading and the existing from_envvar behavior, including silent handling of missing values and files.",
+    "alternatives": [
+      {"id": "delegate-env-mode", "description": "Delegate the explicit envvar mode to the existing Config.from_envvar method. Its normal file load returns through from_pyfile in the default mode.",
+       "paths": ["src/flask/config.py"], "declarations": [
+         {"change": "add", "relation": "CALLS", "source": {"path": "src/flask/config.py", "kind": "function", "name": "Config.from_pyfile"}, "target": {"path": "src/flask/config.py", "kind": "function", "name": "Config.from_envvar"}}
+       ]},
+      {"id": "share-env-resolution", "description": "Extract a shared environment filename resolver used by from_envvar and the new from_pyfile mode. Keep the existing file-loading body as the only file loader.",
+       "paths": ["src/flask/config.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/flask/config.py", "kind": "function", "name": "_config_path_from_env"}}
+       ]}
+    ]
+  },
+  "httpx-url-copy-param": {
+    "family": "httpx",
+    "task": "Add URL.copy_with(remove_param=key) to remove one query key while keeping other ordinary URL edits. Reject combining explicit params or query with remove_param. Preserve existing copy_with and copy_remove_param behavior.",
+    "alternatives": [
+      {"id": "delegate-url-copy", "description": "Delegate the removal mode to URL.copy_remove_param and apply the other edits through the normal copy_with path. The delegated call uses the original copy mode with an explicit params value.",
+       "paths": ["httpx/_urls.py"], "declarations": [
+         {"change": "add", "relation": "CALLS", "source": {"path": "httpx/_urls.py", "kind": "function", "name": "URL.copy_with"}, "target": {"path": "httpx/_urls.py", "kind": "function", "name": "URL.copy_remove_param"}}
+       ]},
+      {"id": "build-removed-query", "description": "Put query removal in a small helper that builds a URL from query parameters and the remaining edits. Call it from copy_with only for explicit removal.",
+       "paths": ["httpx/_urls.py"], "declarations": [
+         {"change": "add", "node": {"path": "httpx/_urls.py", "kind": "function", "name": "_copy_with_removed_param"}}
+       ]}
+    ]
+  },
+  "pytest-location-basename": {
+    "family": "pytest",
+    "task": "Add a keyword-only basename_only mode to getlocation, preserving the unwrapped callable and the source line. In this mode only the basename is shown, even if curdir is supplied. Preserve existing path behavior otherwise.",
+    "alternatives": [
+      {"id": "basename-helper", "description": "Add a small basename formatter used only by the new flag and leave the default path presentation in getlocation.",
+       "paths": ["src/_pytest/compat.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_format_basename_location"}}
+       ]},
+      {"id": "path-formatting-helper", "description": "Extract path presentation into a helper shared by default and basename modes. Keep callable resolution and line number handling in getlocation.",
+       "paths": ["src/_pytest/compat.py"], "declarations": [
+         {"change": "add", "node": {"path": "src/_pytest/compat.py", "kind": "function", "name": "_location_display_path"}}
+       ]}
+    ]
+  }
+}

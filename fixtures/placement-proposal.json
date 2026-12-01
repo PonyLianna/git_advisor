@@ -1,0 +1,22 @@
+{
+  "intent": "Add a CRM connector for customer sync that writes through the existing repository function.",
+  "component_type": "CrmConnector",
+  "kind": "function",
+  "action": "feat",
+  "candidates": [
+    "backend/app/services/sync.py::sync_customer",
+    "frontend/src/screen.tsx::CustomerScreen"
+  ],
+  "dependencies": [
+    {"target": "backend/app/repository.py::save_customer", "relation": "CALLS"}
+  ],
+  "contracts": ["POST /api/v1/customers/import"],
+  "rules": [
+    {
+      "name": "Browser code cannot call backend persistence directly",
+      "source": "frontend/src",
+      "target": "backend/app/repository.py",
+      "relations": ["CALLS"]
+    }
+  ]
+}
