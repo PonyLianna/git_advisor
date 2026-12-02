@@ -8,7 +8,15 @@ import unittest
 import numpy as np
 
 from git_advisor.git import Repository
-from git_advisor.grounding import CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
+from git_advisor.grounding import (
+    BM25Index,
+    CoChangeHistory,
+    build_candidate_pool,
+    ground_from_index,
+    rollup_hierarchy,
+    sanitize_intent_text,
+    weighted_query_terms,
+)
 from git_advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix
 from git_advisor.index import Index, write_index
 
@@ -119,6 +127,34 @@ class GroundingAndRankerTests(unittest.TestCase):
         vec = candidate_features(sample)
         self.assertEqual(vec.shape, (len(FEATURE_NAMES),))
         self.assertEqual(feature_matrix([sample]).shape, (1, len(FEATURE_NAMES)))
+
+    def test_sanitize_and_weighted_bm25_ignores_issue_template_boilerplate(self):
+        noisy_issue = (
+            "Webview keyboard focus lost when opening auxiliary window\n\n"
+            "<!-- Do Not Delete This! bug_report_template https://opensource.microsoft.com/codeofconduct/ -->\n"
+            "VS Code version: Code 1.98.0\n"
+            "OS version: Windows_NT x64 10.0\n"
+            "<details><summary>System Info</summary>Electron Chromium GPU Extensions remote</details>\n"
+            "See stack trace in `src/vs/workbench/contrib/webview/browser/webviewElement.ts`.\n"
+        )
+        cleaned = sanitize_intent_text(noisy_issue)
+        self.assertNotIn("bug_report_template", cleaned)
+        self.assertNotIn("Chromium", cleaned)
+        self.assertNotIn("codeofconduct", cleaned)
+
+        primary, body = weighted_query_terms(noisy_issue)
+        self.assertGreater(primary.get("webview", 0.0), 2.0)
+        self.assertGreater(primary.get("element", 0.0), 2.0)
+        self.assertNotIn("chromium", body)
+
+        idx = BM25Index({
+            "src/vs/workbench/contrib/webview/browser/webviewElement.ts": ["workbench", "webview", "browser", "element", "ts"],
+            "src/vs/platform/extensions/electron/chromiumGpuInfo.ts": ["platform", "extensions", "electron", "chromium", "gpu", "info", "ts"],
+            "docs/codeofconduct_template.md": ["docs", "codeofconduct", "template", "md"],
+        })
+        scores = idx.score(noisy_issue)
+        top = max(scores, key=scores.get)
+        self.assertEqual(top, "src/vs/workbench/contrib/webview/browser/webviewElement.ts")
 
 
 if __name__ == "__main__":

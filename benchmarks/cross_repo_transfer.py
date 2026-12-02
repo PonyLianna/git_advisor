@@ -93,7 +93,7 @@ def load_commits_from_bare_git(git_dir: Path, max_commits: int = 450) -> tuple[l
     fmt = "%x1e%H%x1f%s"
     raw = subprocess.run(
         [
-            "git", "--git-dir", str(git_dir), "log", "--first-parent", "--reverse",
+            "git", "--git-dir", str(git_dir), "log", "--first-parent", "--reverse", "--no-renames",
             f"-n{max_commits}", f"--pretty=format:{fmt}", "--name-status", "HEAD",
         ],
         capture_output=True, text=True, errors="replace", check=True, timeout=180,

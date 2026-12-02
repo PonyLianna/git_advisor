@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from math import log
 from pathlib import PurePosixPath
+import re
 from typing import Callable
 
 from ..dependency_paths import Hop, adjacency, distances_and_paths
@@ -28,6 +29,21 @@ ACTION_NOISE_WORDS = frozenset({
     "handle", "handling", "error", "errors",
 })
 
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_DETAILS_BLOCK_RE = re.compile(r"<details\b[^>]*>.*?</details>", re.IGNORECASE | re.DOTALL)
+_FENCED_CODE_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
+_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(https?://[^)]+\)")
+_BARE_URL_RE = re.compile(r"https?://\S+")
+_ENV_LINE_RE = re.compile(
+    r"(?im)^\s*(?:vs\s*code|os|electron|chromium|node\.?js|v8|commit|date|sandboxed|remote|extensions?)\s*(?:version)?\s*[:|].*$"
+)
+_EXPLICIT_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_])([A-Za-z0-9_./-]{2,140}\.(?:py|ts|tsx|js|jsx|mjs|cjs|java|cpp|cc|cxx|hpp|hh|c|h|rs|go|sh|rb|php|cs|kt|swift|scala))\b"
+)
+_INLINE_CODE_RE = re.compile(r"`([^`\n]{2,80})`")
+_QUALIFIED_SYM_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{1,40}(?:::[A-Za-z_][A-Za-z0-9_]{1,40})+\b")
+
 # Keep alias for backward compatibility
 HistoricalCommit = CommitEntry
 DenseEmbedder = Callable[[list[str]], object]
@@ -37,6 +53,76 @@ def content_tokens(text: str) -> list[str]:
     raw = words(text)
     filtered = [t for t in raw if t not in ACTION_NOISE_WORDS]
     return filtered or raw
+
+
+def sanitize_intent_text(text: str) -> str:
+    """Strip issue-tracker template boilerplate (HTML comments, <details> dumps, URLs, env headers)."""
+    if not text:
+        return ""
+    cleaned = _HTML_COMMENT_RE.sub(" ", text)
+    cleaned = _DETAILS_BLOCK_RE.sub(" ", cleaned)
+    cleaned = _MD_IMAGE_RE.sub(" ", cleaned)
+    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
+    cleaned = _BARE_URL_RE.sub(" ", cleaned)
+    if "\n" in cleaned:
+        cleaned = _ENV_LINE_RE.sub(" ", cleaned)
+    return cleaned.strip()
+
+
+def weighted_query_terms(text: str) -> tuple[dict[str, float], dict[str, float]]:
+    """Split a natural-language intent or bug report into high-signal vs. background prose weights.
+
+    Returns `(primary_weights, body_weights)` so BM25 can preserve exact title/code/path signals
+    and prune low-IDF prose tail noise on long multi-paragraph bug reports.
+    """
+    cleaned = sanitize_intent_text(text)
+    if not cleaned:
+        return {}, {}
+
+    # Short single-line prompts (CLI commands / commit titles): keep uniform weights + explicit path boost
+    if "\n" not in cleaned:
+        toks = content_tokens(cleaned)
+        if len(toks) <= 25:
+            primary: dict[str, float] = {t: 1.0 for t in dict.fromkeys(toks)}
+            for m in _EXPLICIT_PATH_RE.finditer(cleaned):
+                for t in content_tokens(m.group(1).replace("/", " ").replace("_", " ").replace(".", " ")):
+                    primary[t] = max(primary.get(t, 0.0), 2.5)
+            return primary, {}
+
+    lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+    headline = lines[0] if lines else cleaned
+    rest = "\n".join(lines[1:]) if len(lines) > 1 else ""
+
+    primary: dict[str, float] = {}
+    # 1. Headline / issue title tokens
+    for t in content_tokens(headline):
+        primary[t] = max(primary.get(t, 0.0), 2.5)
+
+    # 2. Explicit source file paths / stack-trace file references anywhere in cleaned text
+    for m in _EXPLICIT_PATH_RE.finditer(cleaned):
+        path_toks = content_tokens(m.group(1).replace("/", " ").replace("_", " ").replace(".", " "))
+        for t in path_toks:
+            primary[t] = max(primary.get(t, 0.0), 3.5)
+
+    # 3. Qualified C++/Java/Rust symbols (e.g., PhaseIdealLoop::split_if)
+    for m in _QUALIFIED_SYM_RE.finditer(cleaned):
+        for t in content_tokens(m.group(0).replace("::", " ")):
+            primary[t] = max(primary.get(t, 0.0), 2.5)
+
+    # 4. Short inline backticked identifiers (outside giant fenced log blocks)
+    without_fences = _FENCED_CODE_RE.sub(" ", rest)
+    for m in _INLINE_CODE_RE.finditer(without_fences):
+        for t in content_tokens(m.group(1).replace("/", " ").replace("_", " ").replace(".", " ")):
+            primary[t] = max(primary.get(t, 0.0), 2.0)
+
+    # 5. Remaining cleaned prose body tokens (lower weight; pruned to top-IDF in BM25Index.score)
+    body: dict[str, float] = {}
+    if without_fences:
+        for t in content_tokens(without_fences):
+            if t not in primary:
+                body[t] = 0.45
+
+    return primary, body
 
 
 class BM25Index:
@@ -79,30 +165,41 @@ class BM25Index:
         }
         self._idf_dirty = False
 
-    def score(self, query_text: str) -> dict[str, float]:
-        query_terms = content_tokens(query_text)
+    def score(self, query_text: str, *, max_body_terms: int = 32) -> dict[str, float]:
+        primary, body = weighted_query_terms(query_text)
         n = len(self.tfs)
-        if not query_terms or not n:
+        if (not primary and not body) or not n:
             return {}
         self._refresh_idf()
-        unique_terms = list(dict.fromkeys(query_terms))
+
+        term_weights: dict[str, float] = dict(primary)
+        if body:
+            # Keep only the highest-IDF background prose terms so verbose bug reports stay sharp & fast
+            ranked_body = sorted(
+                ((t, self.idf.get(t, 0.0), w) for t, w in body.items() if t in self.postings),
+                key=lambda item: (-item[1], item[0]),
+            )[:max_body_terms]
+            for term, _idf, w in ranked_body:
+                term_weights[term] = w
+
         avg_len = max(self._total_length / n, 1.0)
         scores: dict[str, float] = {}
         k1 = self.k1
         b = self.b
         k1_plus = k1 + 1.0
         one_minus_b = 1.0 - b
-        for term in unique_terms:
+        for term, q_weight in term_weights.items():
             posting = self.postings.get(term)
             if not posting:
                 continue
             idf = self.idf.get(term, 0.0)
             if idf <= 0.0:
                 continue
+            weighted_idf = idf * q_weight
             for key, freq in posting:
                 doc_len = self.lengths[key]
                 denom = freq + k1 * (one_minus_b + b * (doc_len / avg_len))
-                scores[key] = scores.get(key, 0.0) + idf * (freq * k1_plus) / denom
+                scores[key] = scores.get(key, 0.0) + weighted_idf * (freq * k1_plus) / denom
         return scores
 
 

@@ -39,3 +39,19 @@ python benchmarks/cross_repo_transfer.py --eval-per-repo 200 --output cross_repo
 Notes:
 - Clones use `git clone --bare --filter=blob:none --single-branch` (metadata-only, lightweight) into a temporary directory that is cleaned up automatically unless `--workdir <dir> --keep-clones` is passed.
 - Because repositories advance on GitHub over time, exact percentages may shift slightly if run against newer `HEAD` commits, while the relative ranking (`ZeroShot-PY > BM25` and `LogCQR + ACI ~90%+` coverage) remains reproducible.
+
+## 4. Monorepo Causal Issue-Anchored Benchmark (Stage 1–2 / Gate 1)
+
+Tests whether replacing terse monorepo commit titles (`"Fix #241912"`, `"8341234: Fix C2 crash"`) with strictly pre-commit issue descriptions (`created_at < first_fix_commit_at`, OpenJDK JBS changelog rollback, excluding GitHub PRs) raises Hit@5 on `microsoft/vscode` and `openjdk/jdk`, and freezes the remaining lexical-gap misses for Stage 3:
+
+```bash
+# 1. Collect strictly causal issue payloads (checkpointed JSONL; uses GITHUB_TOKEN or `gh auth token` if set)
+python benchmarks/collect_monorepo_issues.py --target-per-repo 200 --output .benchmark_cache/monorepo_issues.jsonl
+
+# 2. Run Gate 1 evaluation (Commit Title vs Issue Title+Meta vs Full Causal Issue) + error bucketing
+python benchmarks/eval_monorepo_issues.py \
+    --issues .benchmark_cache/monorepo_issues.jsonl \
+    --workdir .benchmark_cache/monorepo_clones \
+    --output .benchmark_cache/gate1_results.json \
+    --lexical-gap-out .benchmark_cache/gate1_lexical_gap_misses.jsonl
+```
