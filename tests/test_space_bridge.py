@@ -93,6 +93,28 @@ class SpaceBridgeTests(unittest.TestCase):
         self.assertAlmostEqual(float(np.linalg.norm(f_match)), 1.0, places=5)
         self.assertGreater(float(q @ f_match), float(q @ f_other) + 0.15)
 
+    def test_eval_embedding_store_roundtrips_arbitrary_teacher_dimensions(self):
+        from benchmarks.space_bridge_probe import EvalEmbeddingStore, format_file_context_text
+
+        txt = format_file_context_text("src/core/parser.rs", ["src/core/lexer.rs"], ["fix parser span"])
+        self.assertIn("src/core/parser.rs", txt)
+        self.assertIn("src/core/lexer.rs", txt)
+
+        with TemporaryDirectory() as tmp:
+            p = Path(tmp) / "eval.npz"
+            np.savez_compressed(
+                p,
+                query_keys=np.array(["repo::sha1"]),
+                query_vecs=np.ones((1, 768), dtype=np.float32),
+                file_keys=np.array(["repo::src/core/parser.rs"]),
+                file_vecs=np.ones((1, 1536), dtype=np.float32),
+            )
+            store = EvalEmbeddingStore.load_npz(p)
+            self.assertEqual(store.dim_x, 768)
+            self.assertEqual(store.dim_y, 1536)
+            self.assertIn("repo::sha1", store.query_map)
+            self.assertIn("repo::src/core/parser.rs", store.file_map)
+
 
 if __name__ == "__main__":
     unittest.main()

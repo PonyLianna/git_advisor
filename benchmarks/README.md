@@ -56,19 +56,34 @@ python benchmarks/eval_monorepo_issues.py \
     --lexical-gap-out .benchmark_cache/gate1_lexical_gap_misses.jsonl
 ```
 
-## 5. Cross-Modal Space Alignment Probe (Stage 3–4 / Gate 2)
+## 5. Cross-Modal Space Alignment Probe (Stage 3–4 / Gate 2 — Monorepo & 12-Language Polyglot)
 
-Fits pure-NumPy PCA, Orthogonal Procrustes + scale (*Plato's Key*), Ridge-Regularized CCA, and 3 mandatory controls (`raw_unaligned`, `random_orthogonal`, `ridge_projection`) strictly on training-only repository anchors, runs an orthogonal residual check, exports a frozen `.npz` artifact, and evaluates strictly held-out Gate 2 performance on `openjdk/jdk` and `microsoft/vscode`:
+Fits pure-NumPy PCA, Orthogonal Procrustes + scale (*Plato's Key*), Ridge-Regularized CCA, and 3 mandatory controls (`raw_unaligned`, `random_orthogonal`, `ridge_projection`) strictly on training-only repository anchors, runs an orthogonal residual check, exports a frozen `.npz` artifact, and evaluates strictly held-out Gate 2 performance across **either** `openjdk/jdk` + `microsoft/vscode` causal issues **or** all **12 unseen languages** (`Python`, `Rust`, `C++`, `C`, `C#`, `Java`, `Kotlin`, `TypeScript`, `JavaScript`, `Go`, `Ruby`, `PHP`):
 
 ```bash
-python benchmarks/space_bridge_probe.py \
-    --issues .benchmark_cache/monorepo_issues.jsonl \
-    --workdir .benchmark_cache/monorepo_clones \
-    --output .benchmark_cache/gate2_results.json \
-    --export-npz .benchmark_cache/space_bridge_cca.npz
+# 1. Dump leak-free training anchor texts & held-out 12-language eval texts
+python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100 \
+    --dump-texts .benchmark_cache/polyglot_texts
 
-# Optional: plug in a precomputed GPU teacher space (e.g. Qwen2.5-Coder 14B-32B .npz with keys X, Y)
-python benchmarks/space_bridge_probe.py --teacher-npz path/to/teacher_anchors.npz
+# 2. Extract matched teacher_train.npz & heldout_eval.npz (supports hf / ollama / hashed)
+#    Example with a small fast student (X) + large GPU teacher (Y):
+python benchmarks/extract_teacher_npz.py \
+    --texts-dir .benchmark_cache/polyglot_texts \
+    --backend hf --x-model BAAI/bge-small-en-v1.5 --y-model Qwen/Qwen2.5-Coder-7B \
+    --out-train .benchmark_cache/teacher_train.npz \
+    --out-eval .benchmark_cache/heldout_eval.npz
+
+#    (Or zero-GPU local check using --backend hashed)
+python benchmarks/extract_teacher_npz.py \
+    --texts-dir .benchmark_cache/polyglot_texts --backend hashed \
+    --out-train .benchmark_cache/polyglot_train.npz \
+    --out-eval .benchmark_cache/polyglot_eval.npz
+
+# 3. Score Gate 2 on CPU across all 12 languages + all 5 alignment methods & controls
+python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100 \
+    --teacher-npz .benchmark_cache/teacher_train.npz \
+    --eval-npz .benchmark_cache/heldout_eval.npz \
+    --output .benchmark_cache/gate2_polyglot_results.json
 ```
 
 ## 6. Subsystem-Scoped JEPA Shock Tracking Ablation (Stage 5 / Gate 3)
