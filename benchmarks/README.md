@@ -55,3 +55,18 @@ python benchmarks/eval_monorepo_issues.py \
     --output .benchmark_cache/gate1_results.json \
     --lexical-gap-out .benchmark_cache/gate1_lexical_gap_misses.jsonl
 ```
+
+## 5. Cross-Modal Space Alignment Probe (Stage 3–4 / Gate 2)
+
+Fits pure-NumPy PCA, Orthogonal Procrustes + scale (*Plato's Key*), Ridge-Regularized CCA, and 3 mandatory controls (`raw_unaligned`, `random_orthogonal`, `ridge_projection`) strictly on training-only repository anchors, runs an orthogonal residual check, exports a frozen `.npz` artifact, and evaluates strictly held-out Gate 2 performance on `openjdk/jdk` and `microsoft/vscode`:
+
+```bash
+python benchmarks/space_bridge_probe.py \
+    --issues .benchmark_cache/monorepo_issues.jsonl \
+    --workdir .benchmark_cache/monorepo_clones \
+    --output .benchmark_cache/gate2_results.json \
+    --export-npz .benchmark_cache/space_bridge_cca.npz
+
+# Optional: plug in a precomputed GPU teacher space (e.g. Qwen2.5-Coder 14B-32B .npz with keys X, Y)
+python benchmarks/space_bridge_probe.py --teacher-npz path/to/teacher_anchors.npz
+```
