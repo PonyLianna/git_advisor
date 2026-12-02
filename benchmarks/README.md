@@ -106,3 +106,17 @@ python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50 \
     --output .benchmark_cache/polyglot_34_results.jsonl \
     --summary-out .benchmark_cache/polyglot_34_summary.json
 ```
+
+## 8. Export a Kaggle-Ready Testing Dataset Bundle
+
+Packages the verified strictly causal splits (`monorepo_causal_issues`, `monorepo_lexical_gap_challenge`, `polyglot12_train_anchors`, ground-truth-enriched `polyglot12_eval_queries`, `polyglot12_eval_candidate_files`, `polyglot34_leaderboard`, and `gate3_subsystem_jepa_ablation`) into CSV + JSONL + `dataset-metadata.json` + `README.md` + `.zip`:
+
+```bash
+python benchmarks/build_kaggle_dataset.py \
+    --kaggle-user <your-kaggle-username> \
+    --out-dir .benchmark_cache/kaggle_dataset \
+    --zip
+
+# Upload via Kaggle CLI (requires ~/.kaggle/kaggle.json)
+kaggle datasets create -p .benchmark_cache/kaggle_dataset
+```
