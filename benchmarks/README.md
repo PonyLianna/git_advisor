@@ -70,3 +70,14 @@ python benchmarks/space_bridge_probe.py \
 # Optional: plug in a precomputed GPU teacher space (e.g. Qwen2.5-Coder 14B-32B .npz with keys X, Y)
 python benchmarks/space_bridge_probe.py --teacher-npz path/to/teacher_anchors.npz
 ```
+
+## 6. Subsystem-Scoped JEPA Shock Tracking Ablation (Stage 5 / Gate 3)
+
+Evaluates per-subsystem drift-controlled latent state tracking ($z_t^{(m)} = (1 - \alpha)\hat{z}_t^{(m)} + \alpha z_t^{\text{obs},(m)}$) vs. a repo-wide Global JEPA control and non-JEPA causal baseline for SZZ revert/fix-followup risk prediction and shock-adaptive `select-tests` efficiency:
+
+```bash
+python benchmarks/subsystem_jepa_gate3.py \
+    --workdir .benchmark_cache/monorepo_clones \
+    --bridge-npz .benchmark_cache/space_bridge_cca.npz \
+    --output .benchmark_cache/gate3_results.json
+```
