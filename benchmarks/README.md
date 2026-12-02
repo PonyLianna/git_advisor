@@ -96,3 +96,13 @@ python benchmarks/subsystem_jepa_gate3.py \
     --bridge-npz .benchmark_cache/space_bridge_cca.npz \
     --output .benchmark_cache/gate3_results.json
 ```
+
+## 7. 34-Language Mega-Polyglot Benchmark (1,700 Strictly Causal Commits)
+
+Disk-safe, resumable causal benchmark spanning **34 distinct programming languages** across 5 paradigms (Web/Backend, Systems/Compilers, Enterprise/Mobile, Functional/Formal, Scientific/Infra — including `torvalds/linux`, `JetBrains/kotlin`, `oven-sh/bun`, `rust-lang/rust`, `openjdk/jdk`, `dotnet/runtime`, `facebook/react`, `jgm/pandoc`, `ocaml/ocaml`, `leanprover/lean4`, `JuliaLang/julia`, `cp2k/cp2k`, and `OpenZeppelin/openzeppelin-contracts`):
+
+```bash
+python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50 \
+    --output .benchmark_cache/polyglot_34_results.jsonl \
+    --summary-out .benchmark_cache/polyglot_34_summary.json
+```

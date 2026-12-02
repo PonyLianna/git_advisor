@@ -105,7 +105,8 @@ To verify generalization beyond Python, a single `HybridImpactRanker` was traine
 - **Zero-shot transfer beat `BM25` on 6 of 7 unseen repos** (`+6.0 pp` macro Hit@5) and captured **99.3% of full online in-repo retraining** (`51.1%` vs. `51.4%`) with zero target-repo tuning.
 - **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.5%–97.0%** empirical coverage across all 7 languages (90% target), and inverted-index BM25 kept query latency at **1.5–3.2 ms** even on 72k-file `openjdk/jdk`.
 - **No pre-training required:** In normal use, `git-advisor advise` automatically fits the ranker and conformal calibrator on-the-fly from your repository's own Git history (zero weights or GPU needed).
-- **Reproduce these benchmarks:** See [benchmarks/README.md](benchmarks/README.md) for self-contained scripts (`python benchmarks/mcp_benchmark.py` and `python benchmarks/cross_repo_transfer.py --eval-per-repo 200`).
+- **34-language scale check (`n = 1,700` commits across 34 distinct languages):** Extending zero-shot transfer to 34 flagship repositories (from `torvalds/linux` 97k files and `JetBrains/kotlin` 116k files to `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`, `jgm/pandoc`, `ocaml/ocaml`, `leanprover/lean4`, `JuliaLang/julia`, `cp2k/cp2k`, and `OpenZeppelin/openzeppelin-contracts`), `git_advisor` beat or tied `BM25` on **32 / 34 languages** (`34.9% → 49.1%` macro Hit@5, `0.27 → 0.39` MRR, `5.4–27.2 ms` CPU latency) and maintained **`90.0%–100.0%` (`93.7%` mean) `LogCQRHurdle + ACI` coverage across all 34 languages**.
+- **Reproduce these benchmarks:** See [benchmarks/README.md](benchmarks/README.md) for self-contained scripts (`python benchmarks/mcp_benchmark.py`, `python benchmarks/cross_repo_transfer.py --eval-per-repo 200`, and `python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50`).
 
 ---
 
