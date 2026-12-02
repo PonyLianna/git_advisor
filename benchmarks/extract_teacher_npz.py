@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from git_advisor.advisor.grounding import sanitize_intent_text
 from git_advisor.advisor.space_bridge import encode_file_structural, encode_intent_hashed
 
 
@@ -38,24 +39,40 @@ def _load_jsonl(path: Path) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
-def _encode_hf(texts: list[str], model_name: str, *, batch_size: int = 32, max_length: int = 256) -> np.ndarray:
+def _encode_hf(texts: list[str], model_name: str, *, batch_size: int = 64, max_length: int = 160) -> np.ndarray:
     import torch
     from transformers import AutoModel, AutoTokenizer
 
+    # Deduplicate identical strings so multi-file commits only run one forward pass per unique text
+    unique_texts: list[str] = []
+    index_by_text: dict[str, int] = {}
+    inverse_idx: list[int] = []
+    for t in texts:
+        idx = index_by_text.get(t)
+        if idx is None:
+            idx = len(unique_texts)
+            index_by_text[t] = idx
+            unique_texts.append(t)
+        inverse_idx.append(idx)
+
     device = "cuda" if torch.cuda.is_available() else ("mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu")
     dtype = torch.float16 if device in {"cuda", "mps"} else torch.float32
-    print(f"  [HF] Loading {model_name} on {device} ({dtype}) for {len(texts)} texts...")
+    print(f"  [HF] Loading {model_name} on {device} ({dtype}) for {len(unique_texts)} unique texts ({len(texts)} total)...")
     tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     model = AutoModel.from_pretrained(model_name, torch_dtype=dtype, trust_remote_code=True).to(device)
     model.eval()
 
+    # Sort unique texts by length for tight dynamic padding (2-3x faster on CPU!)
+    order = sorted(range(len(unique_texts)), key=lambda i: len(unique_texts[i]))
+    sorted_unique = [unique_texts[i] for i in order]
+
     chunks: list[np.ndarray] = []
     t0 = time.perf_counter()
     with torch.no_grad():
-        for start in range(0, len(texts), batch_size):
-            batch = texts[start:start + batch_size]
+        for start in range(0, len(sorted_unique), batch_size):
+            batch = sorted_unique[start:start + batch_size]
             enc = tok(batch, padding=True, truncation=True, max_length=max_length, return_tensors="pt").to(device)
             out = model(**enc)
             hidden = out.last_hidden_state.float()
@@ -63,9 +80,14 @@ def _encode_hf(texts: list[str], model_name: str, *, batch_size: int = 32, max_l
             pooled = (hidden * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-6)
             pooled = torch.nn.functional.normalize(pooled, p=2, dim=-1)
             chunks.append(pooled.cpu().numpy().astype(np.float32))
-            if (start // batch_size) % 25 == 0 and start > 0:
-                print(f"    encoded {start}/{len(texts)} ({time.perf_counter() - t0:.1f}s)")
-    return np.vstack(chunks) if chunks else np.zeros((0, 1), dtype=np.float32)
+            done = min(start + batch_size, len(sorted_unique))
+            if (start // batch_size) % 10 == 0 or done == len(sorted_unique):
+                print(f"    encoded {done}/{len(sorted_unique)} unique ({time.perf_counter() - t0:.1f}s)")
+    sorted_vecs = np.vstack(chunks) if chunks else np.zeros((0, 1), dtype=np.float32)
+    unique_vecs = np.empty_like(sorted_vecs)
+    for pos, orig_i in enumerate(order):
+        unique_vecs[orig_i] = sorted_vecs[pos]
+    return unique_vecs[np.asarray(inverse_idx, dtype=np.int64)]
 
 
 def _encode_ollama(texts: list[str], model_name: str, *, host: str = "http://127.0.0.1:11434", batch_size: int = 32) -> np.ndarray:
@@ -118,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         ]).astype(np.float32)
     elif args.backend == "hf":
         x_all = _encode_hf(
-            [r["intent_text"] for r in train_rows] + [q["intent_text"] for q in eval_queries],
+            [sanitize_intent_text(r["intent_text"])[:1500] for r in train_rows]
+            + [sanitize_intent_text(q["intent_text"])[:1500] for q in eval_queries],
             args.x_model, batch_size=args.batch_size, max_length=args.max_length,
         )
         x_tr, q_ev = x_all[:len(train_rows)], x_all[len(train_rows):]
