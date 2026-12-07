@@ -33,7 +33,6 @@ import subprocess
 import sys
 import time
 
-import httpx
 
 
 REPO_SPECS = {
@@ -240,6 +239,8 @@ def collect_jdk_issues(git_dir: Path, target_count: int, existing_keys: set[str]
     skipped_causal = 0
     skipped_http = 0
 
+    import httpx  # imported lazily: this module is pulled in by a unit test that must run without it
+
     with httpx.Client(
         timeout=20.0,
         headers={"User-Agent": "git-advisor-monorepo-bench/0.1", "Accept": "application/json"},
@@ -385,6 +386,8 @@ def collect_vscode_issues(git_dir: Path, target_count: int, existing_keys: set[s
     skipped_pr = 0
     skipped_causal = 0
     fetched_issues: dict[int, dict] = {}
+
+    import httpx  # lazy for the same reason
 
     with httpx.Client(timeout=20.0, headers=headers) as client:
         if not token:

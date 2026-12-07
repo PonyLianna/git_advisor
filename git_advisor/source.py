@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit, urlunsplit
+from urllib.request import url2pathname
 
 from .documents import SCHEMA as DOCUMENT_SCHEMA, capture, read as read_documents
 from .git import Repository, decode
@@ -18,7 +19,21 @@ PROTOCOLS = {"file", "git", "http", "https", "ssh"}
 SCP_ADDRESS = re.compile(r"(?:[\w.-]+@)?(?:[\w.-]+|\[[\da-fA-F:]+\]):\S.*")
 
 
+def file_uri_path(source: str) -> str | None:
+    """Native filesystem path for a file:// URI, or None if the source is not one.
+
+    A Windows file URI carries its drive letter inside the path, so `urlsplit("file:///C:/x").path` is "/C:/x" and
+    handing that shape to git fails with "does not appear to be a git repository". `url2pathname` drops the leading
+    slash on Windows and leaves POSIX paths untouched.
+    """
+    if not source.strip().lower().startswith("file://"):
+        return None
+    return url2pathname(urlsplit(source).path)
+
+
 def is_remote(source: str) -> bool:
+    if file_uri_path(source) is not None:
+        return False
     if re.match(r"^[a-zA-Z]:", source) or Path(source).expanduser().exists():
         return False
     if "://" in source:
@@ -47,6 +62,11 @@ def open_source(source: str, ref: str, depth: int | None):
     source = source.strip()
     if not source:
         raise ValueError("Enter a repository path or Git URL.")
+    local_uri = file_uri_path(source)
+    if local_uri is not None:
+        # name is what the caller typed, not the converted path: the viewer echoes it back as the index source
+        yield Repository(Path(local_uri).expanduser()), ref, None, source
+        return
     if not is_remote(source):
         yield Repository(Path(source).expanduser()), ref, None, None
         return
@@ -95,7 +115,8 @@ def reuse_catalog(index: Index, sha: str, settings: dict) -> dict:
     source = settings.get("source_name", settings.get("git_dir"))
     if not source or is_remote(source):
         raise ValueError("No callable catalog for this revision. Connect a local clone or index this commit as the tip.")
-    return scan_catalog(Repository(Path(source), allow_lazy_fetch=False), sha, tuple(settings.get("paths", [])))
+    local = file_uri_path(source) or source
+    return scan_catalog(Repository(Path(local), allow_lazy_fetch=False), sha, tuple(settings.get("paths", [])))
 
 
 def cache_documents(database: Path, revision: str | None) -> dict:
