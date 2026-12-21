@@ -6,6 +6,12 @@
 
 New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP setup guide](docs/guides/02-mcp-setup.md). The full documentation map is in [docs/README.md](docs/README.md).
 
+## 3D Architecture Evolution
+
+![3D evolution of git_advisor dependencies and structure](docs/assets/structure-evolution-3d.gif)
+
+*Animated 3D view of the indexed file-dependency graph across 15 snapshots — from the v0.1 research layout through v0.2 to the v1.0 prune (323 → 210 files, 551 → 347 file dependencies).*
+
 ## How It Works
 
 ```mermaid
