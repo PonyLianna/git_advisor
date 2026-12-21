@@ -13,10 +13,6 @@ _JS_BRACKET_SITE_RE = re.compile(r"\b(?:handlers|routes|actions)\[\s*")
 _JS_STRING_ARG_RE = re.compile(r"""(['"])([A-Za-z0-9_./:-]+)\1""")
 
 
-def format_dynamic_warning(item: dict) -> str:
-    return f"dynamic:{item['kind']}@{item['path']}:{item['line']}(key={item['key']!r})"
-
-
 def graph_file_has_edges(graph, path: str) -> bool:
     """True when any non-CONTAINS edge touches a node belonging to `path`."""
     for edge in graph.edges.values():

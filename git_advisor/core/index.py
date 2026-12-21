@@ -12,7 +12,6 @@ from git_advisor.extractors.base import Extractor, file_lineages
 from git_advisor.extractors.native_cpp import language as native_language
 from git_advisor.core.git import Repository, supports_syntax
 from git_advisor.core.graph import Graph, embed
-from git_advisor.core.reuse_catalog import SCHEMA as REUSE_SCHEMA, capture_catalog
 from git_advisor.extractors.scip_overlay import apply_scip_overlay, parse_scip
 from git_advisor.core.snapshots import load_graph
 
@@ -96,7 +95,7 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
         connection.execute("PRAGMA temp_store=MEMORY")
         connection.execute("PRAGMA cache_size=-32000")
         connection.execute("PRAGMA mmap_size=134217728")
-        connection.executescript(SCHEMA + DOCUMENT_SCHEMA + REUSE_SCHEMA)
+        connection.executescript(SCHEMA + DOCUMENT_SCHEMA)
         with connection:
             connection.execute("BEGIN IMMEDIATE")
             cached = connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()
@@ -104,7 +103,6 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
             reuse = len(indexed) if cached == (settings,) and shas[:len(indexed)] == indexed else 0
             if not reuse:
                 connection.execute("DELETE FROM git_advisor_snapshots")
-                connection.execute("DELETE FROM git_advisor_reuse_catalog")
                 connection.execute("INSERT OR REPLACE INTO git_advisor_index VALUES (1, ?)", (settings,))
             previous = {}
             if reuse:
@@ -140,7 +138,6 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
                 ))
                 previous = lineages
             documents = capture(connection, repo, tip, tip_files if not prefixes else None)
-            capture_catalog(connection, repo, tip, prefixes, tip_files)
 
     try:
         from git_advisor.advisor.outcomes import cache_outcomes

@@ -84,10 +84,6 @@ class TextNormalizer:
             if word not in _STOPWORDS
         ]
 
-    @classmethod
-    def sentences(cls, text: str) -> list[str]:
-        return [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", text) if part.strip()]
-
 
 class SecretRedactor:
     """Single redaction boundary for all outbound snippets, reports, and errors."""
@@ -110,6 +106,11 @@ def required_text(value: object, label: str) -> str:
         raise ValueError(f"Enter {label}.")
     return value.strip()
 
+
+def text_list(value: object, description: str) -> list[str]:
+    if not isinstance(value, list) or not 1 <= len(value) <= 12:
+        raise ValueError(f"Enter 1 to 12 {description}.")
+    return [required_text(item, description) for item in value]
 
 def repo_path(path: str) -> str:
     return path.replace("\\", "/").strip("/") or "."

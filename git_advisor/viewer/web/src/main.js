@@ -33,6 +33,7 @@ function applyTheme(theme) {
   if (button) button.textContent = theme === "light" ? "☾" : "☀";
   store.update({ theme });
   graphFeature?.graphView.applyTheme(theme);
+  graphFeature?.renderEmbeddingCharts?.();
 }
 
 for (const tab of shell.tabs) {
@@ -43,7 +44,21 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 });
 
-graphFeature = initGraphFeature(store);
+graphFeature = initGraphFeature(store, {
+  onSelectTests: (path) => {
+    const field = document.getElementById("tests-files");
+    if (field) field.value = path;
+    switchTab("gate");
+  },
+  onRunGate: (path) => {
+    const mode = document.getElementById("gate-mode");
+    const field = document.getElementById("gate-files");
+    if (mode) mode.value = "custom";
+    if (field) field.value = path;
+    switchTab("gate");
+    document.getElementById("gate-run")?.click();
+  },
+});
 initAdviseFeature(store, {
   onSelectNode: (path) => {
     switchTab("graph");

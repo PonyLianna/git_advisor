@@ -23,8 +23,11 @@ class InterfaceContractTests(unittest.TestCase):
             self.assertEqual(schema.status_code, 200)
             paths = schema.json()["paths"]
             for route in ("/api/advise", "/api/gate", "/api/select-tests", "/api/optimize-structure",
-                          "/api/verify-refactor", "/api/report", "/api/freshness", "/api/graph"):
+                          "/api/verify-refactor", "/api/report", "/api/freshness", "/api/graph",
+                          "/api/embedding-map"):
                 self.assertIn(route, paths)
+            graph_params = {p["name"] for p in paths["/api/graph"]["get"].get("parameters", [])}
+            self.assertIn("compare_from", graph_params)
             self.assertEqual(client.post("/api/advise", json={}).status_code, 422)
 
     def test_pydantic_validation_rejects_bad_gate_payload(self):

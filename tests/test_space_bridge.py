@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from git_advisor.advisor.space_bridge import (
+from benchmarks.space_bridge import (
     SpaceBridge,
     effective_rank,
     encode_file_structural,

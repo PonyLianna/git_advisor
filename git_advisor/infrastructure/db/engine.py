@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from contextlib import closing
 from pathlib import Path
-import sqlite3
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 
-from git_advisor.infrastructure.config.settings import Settings
 from git_advisor.infrastructure.db.models import Base
 
 
@@ -48,26 +45,3 @@ def create_db_engine(path: Path | str, *, read_only: bool = False, echo: bool = 
 
 def ensure_schema(engine: Engine) -> None:
     Base.metadata.create_all(engine)
-
-
-def open_legacy_sqlite(database: Path, *, read_only: bool = False) -> sqlite3.Connection:
-    """Raw SQLite connection used only by legacy adapters during migration to UoW."""
-    if read_only:
-        connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
-        connection.execute("PRAGMA query_only=ON")
-    else:
-        connection = sqlite3.connect(database)
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute("PRAGMA synchronous=NORMAL")
-    connection.execute("PRAGMA temp_store=MEMORY")
-    connection.execute("PRAGMA cache_size=-32000")
-    connection.execute("PRAGMA mmap_size=134217728")
-    connection.row_factory = sqlite3.Row
-    return connection
-
-
-def engine_from_settings(settings: Settings | None = None) -> Engine:
-    settings = settings or Settings()
-    if settings.database is None:
-        raise ValueError("No database configured; pass --db or set GIT_ADVISOR_DATABASE.")
-    return create_db_engine(settings.database)

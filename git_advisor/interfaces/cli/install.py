@@ -177,9 +177,13 @@ def _git_dir(repo_dir: Path) -> Path:
     return Path(decode(result.stdout).strip())
 
 
-def hook_script() -> str:
+def _python_command() -> str:
     python = sys.executable.replace("\\", "/")
-    command = shlex.quote(python) if any(ch in python for ch in " \t'\"") else python
+    return shlex.quote(python) if any(ch in python for ch in " \t'\"") else python
+
+
+def hook_script() -> str:
+    command = _python_command()
     return (
         f"{HOOK_MARKER}\n"
         "[ -f .git-advisor.sqlite ] || exit 0\n"
@@ -195,33 +199,8 @@ def hook_script() -> str:
     )
 
 
-def install_hook(repo_dir: Path, *, dry_run: bool = False) -> dict:
-    hooks = _git_dir(Path(repo_dir).resolve()) / "hooks"
-    hook = hooks / "post-commit"
-    existing = hook.read_text(encoding="utf-8", errors="replace") if hook.is_file() else ""
-    if HOOK_MARKER in existing:
-        return {"path": str(hook), "changed": False, "dry_run": dry_run}
-    script = hook_script()
-    if existing.strip():
-        text = existing.rstrip() + "\n" + script
-    else:
-        text = "#!/bin/sh\n" + script
-    if dry_run:
-        return {"path": str(hook), "changed": True, "dry_run": True}
-    hooks.mkdir(parents=True, exist_ok=True)
-    temp = hook.with_name("post-commit.tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(hook)
-    try:
-        os.chmod(hook, 0o755)
-    except OSError:
-        pass
-    return {"path": str(hook), "changed": True, "dry_run": False}
-
-
 def pre_commit_script() -> str:
-    python = sys.executable.replace("\\", "/")
-    command = shlex.quote(python) if any(ch in python for ch in " \t'\"") else python
+    command = _python_command()
     return (
         f"{PRE_COMMIT_MARKER}\n"
         "[ -f .git-advisor.sqlite ] || exit 0\n"
@@ -232,21 +211,17 @@ def pre_commit_script() -> str:
     )
 
 
-def install_pre_commit_gate(repo_dir: Path, *, dry_run: bool = False) -> dict:
+def _install_hook_file(repo_dir: Path, filename: str, marker: str, script: str, *, dry_run: bool) -> dict:
     hooks = _git_dir(Path(repo_dir).resolve()) / "hooks"
-    hook = hooks / "pre-commit"
+    hook = hooks / filename
     existing = hook.read_text(encoding="utf-8", errors="replace") if hook.is_file() else ""
-    if PRE_COMMIT_MARKER in existing:
+    if marker in existing:
         return {"path": str(hook), "changed": False, "dry_run": dry_run}
-    script = pre_commit_script()
-    if existing.strip():
-        text = existing.rstrip() + "\n" + script
-    else:
-        text = "#!/bin/sh\n" + script
+    text = existing.rstrip() + "\n" + script if existing.strip() else "#!/bin/sh\n" + script
     if dry_run:
         return {"path": str(hook), "changed": True, "dry_run": True}
     hooks.mkdir(parents=True, exist_ok=True)
-    temp = hook.with_name("pre-commit.tmp")
+    temp = hook.with_name(f"{filename}.tmp")
     temp.write_text(text, encoding="utf-8")
     temp.replace(hook)
     try:
@@ -254,6 +229,14 @@ def install_pre_commit_gate(repo_dir: Path, *, dry_run: bool = False) -> dict:
     except OSError:
         pass
     return {"path": str(hook), "changed": True, "dry_run": False}
+
+
+def install_hook(repo_dir: Path, *, dry_run: bool = False) -> dict:
+    return _install_hook_file(repo_dir, "post-commit", HOOK_MARKER, hook_script(), dry_run=dry_run)
+
+
+def install_pre_commit_gate(repo_dir: Path, *, dry_run: bool = False) -> dict:
+    return _install_hook_file(repo_dir, "pre-commit", PRE_COMMIT_MARKER, pre_commit_script(), dry_run=dry_run)
 
 
 def install(target: str, *, dry_run: bool = False, with_hook: bool = False,

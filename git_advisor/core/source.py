@@ -1,18 +1,15 @@
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from hashlib import sha256
 import os
 from pathlib import Path
 import re
-import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit, urlunsplit
 from urllib.request import url2pathname
 
-from git_advisor.core.documents import SCHEMA as DOCUMENT_SCHEMA, capture, read as read_documents
 from git_advisor.core.git import Repository, decode
 from git_advisor.core.index import Index, write_index
-from git_advisor.core.reuse_catalog import read_catalog, scan_catalog
 
 
 PROTOCOLS = {"file", "git", "http", "https", "ssh"}
@@ -109,41 +106,3 @@ def index_source(database: Path, source: str, ref: str, start: str | None,
     with open_source(source, ref, limit + 1 if limit is not None else None) as (repo, target, key, name):
         return write_index(database, repo, target, start, limit, prefixes, source_key=key, source_name=name,
                            excludes=excludes, scip=scip, allow_scip_downgrade=allow_scip_downgrade)
-
-
-def reuse_catalog(index: Index, sha: str, settings: dict) -> dict:
-    catalog = read_catalog(index.connection, sha)
-    if catalog is not None:
-        return catalog
-    source = settings.get("source_name", settings.get("git_dir"))
-    if not source or is_remote(source):
-        raise ValueError("No callable catalog for this revision. Connect a local clone or index this commit as the tip.")
-    local = file_uri_path(source) or source
-    return scan_catalog(Repository(Path(local), allow_lazy_fetch=False), sha, tuple(settings.get("paths", [])))
-
-
-def cache_documents(database: Path, revision: str | None) -> dict:
-    uri = database.resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
-        connection.execute("BEGIN")
-        index = Index(connection)
-        sha = index.find(revision)["sha"]
-        existing = read_documents(connection, sha)
-        if existing is not None:
-            return {"revision": sha, "documents": len(existing)}
-        source = index.description()["source"]
-    if not source:
-        raise ValueError("Reconnect the repository to read the files from this revision.")
-    with open_source(source, sha, 1) as (repo, target, _, _):
-        if repo.resolve(target) != sha:
-            raise ValueError("The repository returned a different revision.")
-        with closing(sqlite3.connect(database)) as connection:
-            connection.executescript(DOCUMENT_SCHEMA)
-            with connection:
-                connection.execute("BEGIN IMMEDIATE")
-                index = Index(connection)
-                index.find(sha)
-                if index.description()["source"] != source:
-                    raise ValueError("The indexed repository changed while loading documents.")
-                count = capture(connection, repo, sha)
-    return {"revision": sha, "documents": count}

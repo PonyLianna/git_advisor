@@ -26,8 +26,28 @@ GENERIC_STEMS = frozenset({"__init__", "init", "utils", "util", "helpers", "help
 MAX_COCHANGE_COMMIT_FILES = 25
 
 
-def is_runnable_test_file(path: str) -> bool:
-    """Return True if `path` is a runnable Python test module (excluding conftest/fixtures/example_scripts)."""
+def _has_test_definitions(text: str) -> bool:
+    """Return True when a Python module actually defines test functions or TestCase classes."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+            return True
+        if isinstance(node, ast.ClassDef):
+            if node.name.startswith("Test") or any("TestCase" in ast.unparse(base) for base in node.bases):
+                return True
+    return False
+
+
+def is_runnable_test_file(path: str, text: str | None = None) -> bool:
+    """Return True if `path` is a runnable Python test module (excluding conftest/fixtures/example_scripts).
+
+    When source text is available, a test-prefixed module outside a test directory must also
+    contain real test definitions; this prevents product modules such as
+    `git_advisor/advisor/test_selector.py` from being mistaken for tests.
+    """
     norm = path.replace("\\", "/").strip("/")
     if not norm.endswith(".py"):
         return False
@@ -42,8 +62,12 @@ def is_runnable_test_file(path: str) -> bool:
     if dirs & EXTRA_EXCLUDE_TEST_DIRS:
         return False
     in_test_dir = bool(dirs & {"tests", "testing", "test"})
+    if in_test_dir:
+        return True
     is_test_name = filename.startswith("test_") or filename.endswith("_test.py")
-    return in_test_dir or is_test_name
+    if not is_test_name:
+        return False
+    return _has_test_definitions(text) if text is not None else True
 
 
 def _clean_stem(path: str) -> str:
@@ -186,15 +210,6 @@ def _reverse_dependents_1hop(graph: Graph, touched_files: set[str]) -> tuple[set
     return direct_tests, rev1
 
 
-def _load_worktree_py_tests(worktree: Path) -> dict[str, str]:
-    tests: dict[str, str] = {}
-    for p in sorted(worktree.rglob("*.py")):
-        rel = p.relative_to(worktree).as_posix()
-        if is_runnable_test_file(rel):
-            tests[rel] = p.read_text(encoding="utf-8", errors="replace")
-    return tests
-
-
 def build_test_command(selected_paths: list[str], *, worktree: Path | None = None,
                        prefer_pytest: bool | None = None) -> list[str]:
     """Construct a safe argv test command (`shell=False`) for `selected_paths`."""
@@ -250,22 +265,27 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
     touched_set = set(target_files)
     # Collect runnable test sources from worktree, explicit sources, Git repo, or indexed history
     test_sources: dict[str, str] = {}
+    raw_sources: dict[str, str] = {}
     if worktree is not None and worktree.is_dir():
-        test_sources = _load_worktree_py_tests(worktree)
+        raw_sources = {p.relative_to(worktree).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+                       for p in sorted(worktree.rglob("*.py"))}
     elif sources is not None:
-        test_sources = {p: txt for p, txt in sources.items() if is_runnable_test_file(p)}
+        raw_sources = dict(sources)
     else:
         _, all_py = _load_repo_sources(index, base["sha"], scope)
-        test_sources = {p: txt for p, txt in all_py.items() if is_runnable_test_file(p)}
+        raw_sources = all_py
+    test_sources = {p: txt for p, txt in raw_sources.items() if is_runnable_test_file(p, txt)}
+    excluded_non_tests = {p for p in raw_sources if p not in test_sources and is_runnable_test_file(p)}
 
     # Historical co-change across ALL commits up to base (captures tests even when --path src was indexed)
     cochange_map = _test_cochange_scores(index, base["position"], touched_set)
     direct_graph_tests, rev1_files = _reverse_dependents_1hop(graph, touched_set)
 
     # Fallback candidate test paths if repo sources weren't on disk
-    all_test_paths = set(test_sources.keys()) | set(cochange_map.keys()) | direct_graph_tests
+    all_test_paths = (set(test_sources.keys()) | (set(cochange_map.keys()) - excluded_non_tests)
+                      | (direct_graph_tests - excluded_non_tests))
     for node in graph.nodes.values():
-        if node.kind == "file" and is_runnable_test_file(node.path):
+        if node.kind == "file" and node.path not in excluded_non_tests and is_runnable_test_file(node.path):
             all_test_paths.add(node.path)
 
     # Precompute target stems, path tokens, module names, and symbol query tokens

@@ -1,7 +1,7 @@
 """Zero-dependency SCIP protobuf wire-reader and graph overlay."""
 
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import re
 
 from git_advisor.core.graph import Graph
@@ -91,35 +91,17 @@ def _parse_range(raw: list[int]) -> tuple[int, int, int, int]:
     return 0, 0, 0, 0
 
 
-def _parse_single_line_range(data: bytes) -> tuple[int, int, int, int]:
-    line = start_char = end_char = 0
+def _parse_typed_range(data: bytes, *, multi_line: bool = False) -> tuple[int, int, int, int]:
+    values: dict[int, int] = {}
     for number, _wire, value in _fields(data):
         if isinstance(value, bytes):
             continue
-        if number == 1:
-            line = _signed_int32(int(value))
-        elif number == 2:
-            start_char = _signed_int32(int(value))
-        elif number == 3:
-            end_char = _signed_int32(int(value))
-    return line, start_char, line, end_char
-
-
-def _parse_multi_line_range(data: bytes) -> tuple[int, int, int, int]:
-    start_line = start_char = end_line = end_char = 0
-    for number, _wire, value in _fields(data):
-        if isinstance(value, bytes):
-            continue
-        if number == 1:
-            start_line = _signed_int32(int(value))
-        elif number == 2:
-            start_char = _signed_int32(int(value))
-        elif number == 3:
-            end_line = _signed_int32(int(value))
-        elif number == 4:
-            end_char = _signed_int32(int(value))
-    return start_line, start_char, end_line, end_char
-
+        if number in {1, 2, 3, 4}:
+            values[number] = _signed_int32(int(value))
+    if multi_line:
+        return values.get(1, 0), values.get(2, 0), values.get(3, 0), values.get(4, 0)
+    line = values.get(1, 0)
+    return line, values.get(2, 0), line, values.get(3, 0)
 
 def _parse_occurrence(data: bytes) -> Occurrence:
     range_values: list[int] = []
@@ -137,9 +119,9 @@ def _parse_occurrence(data: bytes) -> Occurrence:
         elif number == 3 and not isinstance(value, bytes):
             roles = _signed_int32(int(value))
         elif number == 8 and isinstance(value, bytes):
-            typed_range = _parse_single_line_range(value)
+            typed_range = _parse_typed_range(value)
         elif number == 9 and isinstance(value, bytes):
-            typed_range = _parse_multi_line_range(value)
+            typed_range = _parse_typed_range(value, multi_line=True)
     start_line, start_char, end_line, end_char = typed_range if typed_range is not None else _parse_range(range_values)
     return Occurrence(start_line, start_char, end_line, end_char, symbol, roles)
 
@@ -162,10 +144,6 @@ def parse_scip(data: bytes) -> dict[str, list[Occurrence]]:
         if relative_path:
             documents.setdefault(relative_path, []).extend(occurrences)
     return documents
-
-
-def read_scip(path: Path) -> dict[str, list[Occurrence]]:
-    return parse_scip(Path(path).read_bytes())
 
 
 def fallback_symbol_name(symbol: str) -> str:

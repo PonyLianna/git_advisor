@@ -132,6 +132,14 @@ class TargetedTestSelectionTests(unittest.TestCase):
         self.assertFalse(is_runnable_test_file("tests/conftest.py"))
         self.assertFalse(is_runnable_test_file("tests/__init__.py"))
         self.assertFalse(is_runnable_test_file("tests/example_scripts/test_fixture_data.py"))
+        self.assertFalse(is_runnable_test_file(
+            "git_advisor/advisor/test_selector.py",
+            "def select_tests(index, touched_files=()):\n    return {}\n",
+        ))
+        self.assertTrue(is_runnable_test_file(
+            "tests/test_billing.py",
+            "import unittest\nclass BillingTests(unittest.TestCase):\n    def test_tax(self):\n        pass\n",
+        ))
 
     def test_ranks_direct_and_transitive_tests_and_excludes_unrelated(self):
         with closing(sqlite3.connect(self.db)) as conn:

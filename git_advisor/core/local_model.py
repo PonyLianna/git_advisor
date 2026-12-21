@@ -49,11 +49,6 @@ def _planned_file_paths(value) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-def _text_list(value, description: str) -> list[str]:
-    if not isinstance(value, list) or not 1 <= len(value) <= 12:
-        raise ValueError(f"Enter 1 to 12 {description}.")
-    return [required_text(item, description) for item in value]
-
 
 def chat(model: str, port: int, timeout: int, instructions: str, data: dict, schema: dict) -> tuple[dict, dict]:
     if not 1 <= port <= 65535:
@@ -137,7 +132,7 @@ def draft(index, value: dict, model: str, port: int, timeout: int) -> tuple[dict
         raise ValueError("Provide task id, intent, and acceptance_checks.")
     required_text(task["id"], "a task ID")
     required_text(task["intent"], "a task description")
-    checks = _text_list(task["acceptance_checks"], "acceptance checks")
+    checks = text_list(task["acceptance_checks"], "acceptance checks")
     base = index.find(required_text(value["base_sha"], "a base commit"))
     revision = base["sha"]
     if revision != value["base_sha"]:

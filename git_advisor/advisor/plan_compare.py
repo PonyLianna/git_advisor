@@ -9,7 +9,7 @@ import re
 
 from git_advisor.core.dependency_paths import adjacency, distances_and_paths
 from git_advisor.core.index import index_identity
-from git_advisor.domain.normalization import required_text
+from git_advisor.domain.normalization import required_text, text_list
 
 FOCUS = {"both", "dependent", "dependency"}
 MAX_IMPACT = 8
@@ -21,11 +21,6 @@ def _record(value, required: set[str], optional: tuple[str, ...] = ()) -> dict:
     return value
 
 
-def _text_list(value, description: str) -> list[str]:
-    if not isinstance(value, list) or not 1 <= len(value) <= 12:
-        raise ValueError(f"Enter 1 to 12 {description}.")
-    return [required_text(item, description) for item in value]
-
 
 def parse_request(data: dict, index) -> tuple[dict, dict]:
     data = _record(data, {"base_sha", "task", "alternatives"}, ("scope",))
@@ -36,7 +31,7 @@ def parse_request(data: dict, index) -> tuple[dict, dict]:
     scope = required_text(data.get("scope", "."), "a forecast scope").replace("\\", "/")
     raw = _record(data["task"], {"id", "intent", "acceptance_checks"})
     task = {"id": required_text(raw["id"], "a task ID"), "intent": required_text(raw["intent"], "a task description"),
-            "acceptance_checks": _text_list(raw["acceptance_checks"], "acceptance checks")}
+            "acceptance_checks": text_list(raw["acceptance_checks"], "acceptance checks")}
     if not isinstance(data["alternatives"], list) or not 2 <= len(data["alternatives"]) <= 4:
         raise ValueError("Provide two to four alternatives for the same task.")
     plans = []

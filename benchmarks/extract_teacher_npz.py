@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from git_advisor.advisor.grounding import sanitize_intent_text
-from git_advisor.advisor.space_bridge import encode_file_structural, encode_intent_hashed
+from benchmarks.space_bridge import encode_file_structural, encode_intent_hashed
 
 
 def _load_jsonl(path: Path) -> list[dict]:

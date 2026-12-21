@@ -68,22 +68,50 @@ export function mountShell(root) {
         </section>
 
         <section id="panel-graph" class="panel" hidden>
-          <div class="row"><div class="grow"><h1>Repository graph</h1><p id="cmd-subject" class="muted">Select a repository and commit to explore.</p></div><code id="cmd-sha" hidden></code></div>
+          <div class="row">
+            <div class="grow"><h1>Repository graph</h1><p id="cmd-subject" class="muted">Select a repository and commit to explore.</p></div>
+            <div class="row">
+              <button class="button small" id="history-prev" type="button" title="Older commit">◀ Prev</button>
+              <button class="button small" id="history-next" type="button" title="Newer commit">Next ▶</button>
+              <code id="cmd-sha" hidden></code>
+            </div>
+          </div>
           <div class="toolbar">
-            <input id="node-search" type="search" placeholder="Search nodes…" style="max-width:220px">
-            <select id="graph-mode" style="max-width:160px"><option value="architecture">Architecture</option><option value="tree">File tree</option><option value="all">All relationships</option></select>
-            <select id="edge-filter" style="max-width:180px"><option value="">All edges</option></select>
-            <label class="row"><input id="show-changes" type="checkbox" style="width:auto"> Changes</label>
+            <div class="search-wrap">
+              <input id="node-search" type="search" placeholder="Search files, classes, functions…" autocomplete="off">
+              <div id="node-search-results" class="search-dropdown" hidden></div>
+            </div>
+            <select id="graph-mode" style="max-width:140px">
+              <option value="files" selected>Files</option>
+              <option value="symbols">Symbols</option>
+              <option value="modules">Modules</option>
+            </select>
+            <select id="edge-filter" style="max-width:160px"><option value="">All edges</option></select>
+            <select id="compare-select" style="max-width:210px" title="Compare graph against an earlier commit"><option value="">Diff vs parent</option></select>
+            <label class="row"><input id="show-changes" type="checkbox" style="width:auto" checked> Diff</label>
+            <label class="row"><input id="diff-only" type="checkbox" style="width:auto"> Diff only</label>
             <label class="row"><input id="overlay-gods" type="checkbox" style="width:auto"> God nodes</label>
             <label class="row"><input id="overlay-bridges" type="checkbox" style="width:auto"> Bridges</label>
             <label class="row"><input id="overlay-cycles" type="checkbox" style="width:auto"> Cycles</label>
-            <label class="row"><input id="overlay-blast" type="checkbox" style="width:auto"> Blast radius</label>
+            <label class="row"><input id="overlay-blast" type="checkbox" style="width:auto"> Blast</label>
+          </div>
+          <div class="diff-bar" id="graph-diff-bar" hidden></div>
+          <div class="graph-nav" id="graph-nav">
+            <button class="button small" id="graph-back" type="button" disabled title="Previous view (Alt+Left / Backspace)">← Back</button>
+            <button class="button small" id="graph-up" type="button" disabled title="Go up one layer">↑ Up a layer</button>
+            <nav class="breadcrumbs" id="graph-breadcrumbs" aria-label="Graph layer path"></nav>
           </div>
           <div class="graph-stage" id="graph-stage"><div class="cy" id="graph-cy"></div>
             <div class="graph-controls">
+              <div class="dim-toggle" role="group" aria-label="Graph dimension">
+                <button class="button small" id="graph-dim-2d" type="button">2D</button>
+                <button class="button small primary" id="graph-dim-3d" type="button">3D</button>
+              </div>
+              <button class="button small" id="graph-spin" type="button" title="Toggle 3D auto-orbit">Spin</button>
+              <button class="button small" id="graph-expand" type="button" title="Expand clusters">Expand</button>
+              <button class="button small" id="graph-collapse" type="button" title="Collapse clusters">Collapse</button>
               <button class="button small" id="graph-fit" type="button">Fit</button>
               <button class="button small" id="graph-center" type="button">Center</button>
-              <button class="button small" id="graph-reset" type="button">Reset</button>
               <button class="button small" id="graph-relayout" type="button">Relayout</button>
               <button class="button small" id="graph-zoom-out" type="button">−</button>
               <button class="button small" id="graph-zoom-in" type="button">+</button>
@@ -91,10 +119,20 @@ export function mountShell(root) {
           </div>
           <div class="row"><span id="graph-count" class="muted"></span><button id="clear-focus" class="button small" type="button" hidden>Clear focus</button><span class="grow"></span></div>
           <div class="legend">
+            <span><i class="swatch" style="background:#45c98a"></i>Added</span>
+            <span><i class="swatch" style="background:#e8b54a"></i>Changed</span>
+            <span><i class="swatch dashed" style="border-color:#ff6b78"></i>Removed</span>
             <span>SCIP: solid thick</span><span>AST: solid thin</span><span>HEURISTIC: dashed</span>
-            <span>INHERITS / REFERENCES / CALLS / IMPORTS color-coded</span>
           </div>
-          <div class="chart-wrap short"><canvas id="edge-coverage-chart" aria-label="Edge source coverage"></canvas></div>
+          <details id="graph-diff-details" class="card" hidden>
+            <summary>Commit graph changes</summary>
+            <div id="graph-diff-list"></div>
+          </details>
+          <div class="map-grid">
+            <div class="chart-wrap"><canvas id="embedding-map-chart" aria-label="Embedding map 2D PCA trajectory"></canvas></div>
+            <div class="chart-wrap"><canvas id="drift-chart" aria-label="Structural drift per commit"></canvas></div>
+            <div class="chart-wrap short"><canvas id="edge-coverage-chart" aria-label="Edge source coverage"></canvas></div>
+          </div>
         </section>
 
         <section id="panel-audit" class="panel" hidden>

@@ -28,8 +28,8 @@ flowchart LR
 - **`git_advisor/application/`** — сценарии `IndexingService`, `AdviseService`,
   `AuditService` (реестр `AuditRule`), `GateService`, `TestSelectorService`, `VerifyService`.
   Получают фабрику `UnitOfWork`; без `sqlite3`, `json.loads`/`json.dumps` и git-процессов.
-- **`git_advisor/infrastructure/`** — SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`),
-  `SubprocessGitClient`, реестр экстракторов, `pydantic-settings`.
+- **`git_advisor/infrastructure/`** — SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`)
+  и реестр экстракторов.
 - **`git_advisor/interfaces/`** — Typer CLI (`main.py` + `query.py` + `install.py`),
   MCP-сервер (`BaseTool`/`ToolRegistry`, JSON Schema из Pydantic), FastAPI (`create_app`,
   CSP/Origin middleware, OpenAPI `/docs`). Старый `argparse`-слой не входит в поставку.
@@ -64,7 +64,7 @@ facade-модули (`advisor.envelope`, `advisor.mcp_server`, `viewer.app`) у�
 - `tests/integration/` — SQLAlchemy UoW (commit/rollback/read-only), реестр экстракторов.
 - `tests/contract/` — OpenAPI FastAPI и JSON Schema MCP-инструментов из Pydantic.
 - `tests/test_*.py` — продуктовые сквозные и регрессионные проверки (advise, audit,
-  select-tests, gate, verifier, agent-loop, MCP, viewer, indexing, embeddings/space_bridge).
+  select-tests, gate, verifier, agent-loop, MCP, viewer, indexing, benchmarks/space_bridge.py).
 
 ## Принципы
 

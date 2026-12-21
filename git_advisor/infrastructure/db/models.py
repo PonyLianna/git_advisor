@@ -76,9 +76,3 @@ class DocumentPathORM(Base):
 class DocumentScanORM(Base):
     __tablename__ = "git_advisor_document_scans"
     sha: Mapped[str] = mapped_column(String, primary_key=True)
-
-
-class ReuseCatalogORM(Base):
-    __tablename__ = "git_advisor_reuse_catalog"
-    sha: Mapped[str] = mapped_column(String, primary_key=True)
-    catalog: Mapped[str] = mapped_column(Text, nullable=False)

@@ -1,28 +1,3 @@
-"""Stage 3–4 (Gate 2): Cross-Modal Space Alignment Probe (Monorepo & 12-Language Polyglot).
-
-Supports TWO end-to-end workflows with arbitrary embedding dimensions (384..4096+):
-
-1. Zero-GPU local baseline (default):
-   python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100
-
-2. External Neural Teacher / Student `.npz` workflow (HuggingFace GPU / Colab / Ollama):
-   # Step 1: Dump leak-free training anchor texts & held-out eval texts (12 languages or monorepo)
-   python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100 --dump-texts .benchmark_cache/polyglot_texts
-
-   # Step 2: Encode dumped texts into teacher_train.npz + heldout_eval.npz
-   python benchmarks/extract_teacher_npz.py \
-       --texts-dir .benchmark_cache/polyglot_texts \
-       --backend hf --x-model BAAI/bge-small-en-v1.5 --y-model Qwen/Qwen2.5-Coder-7B \
-       --out-train .benchmark_cache/teacher_train.npz \
-       --out-eval .benchmark_cache/heldout_eval.npz
-
-   # Step 3: Score Gate 2 on CPU across all 12 languages + all 5 alignment methods & controls
-   python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100 \
-       --teacher-npz .benchmark_cache/teacher_train.npz \
-       --eval-npz .benchmark_cache/heldout_eval.npz \
-       --output .benchmark_cache/gate2_polyglot_results.json
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -50,7 +25,7 @@ from benchmarks.cross_repo_transfer import (
 )
 from benchmarks.eval_monorepo_issues import REPO_DIR_MAP, load_or_train_python_ranker
 from git_advisor.advisor.impact_ranker import HybridImpactRanker
-from git_advisor.advisor.space_bridge import (
+from benchmarks.space_bridge import (
     SpaceBridge,
     encode_file_structural,
     encode_intent_hashed,

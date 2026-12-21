@@ -1,0 +1,713 @@
+/**
+ * Interactive 3D force-directed graph renderer (zero external deps, strict CSP safe).
+ * Supports 3D orbit/pan/zoom, depth sorting, specular spheres, diff & overlay halos,
+ * non-overlapping screen-space labels, hover neighborhood dimming, and click/dblclick picking.
+ */
+
+const OVERLAY_RINGS = {
+  witness: "#45c98a",
+  blast: "#6aa9ff",
+  cycle: "#bb9eeb",
+  bridge: "#ff6b78",
+  god: "#e8b54a",
+  added: "#45c98a",
+  changed: "#e8b54a",
+  removed: "#ff6b78",
+};
+
+const KIND_LAYER_Y = {
+  module: -120,
+  application: -95,
+  router: -70,
+  endpoint: -45,
+  file: 0,
+  cluster: 0,
+  class: 45,
+  orm_model: 65,
+  table: 85,
+  function: 105,
+  symbol: 120,
+};
+
+function hashUnit(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+export class Graph3DRenderer {
+  constructor(container, { onSelect, onDblClick } = {}) {
+    this.container = container;
+    this.onSelect = onSelect || (() => {});
+    this.onDblClick = onDblClick || (() => {});
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "graph-3d-canvas";
+    this.canvas.setAttribute("aria-label", "3D architecture graph");
+    this.ctx = this.canvas.getContext("2d");
+    this.nodes = [];
+    this.nodeMap = new Map();
+    this.edges = [];
+    this.projected = [];
+    this.edgeFilter = "";
+    this.theme = "dark";
+    this.selectedId = null;
+    this.hoveredId = null;
+    this.active = false;
+
+    // Camera state
+    this.yaw = 0.55;
+    this.pitch = 0.28;
+    this.distance = 620;
+    this.panX = 0;
+    this.panY = 0;
+    this.autoRotate = false;
+
+    // Interaction state
+    this.dragging = false;
+    this.dragButton = 0;
+    this.dragMoved = false;
+    this.lastX = 0;
+    this.lastY = 0;
+    this.rafId = 0;
+    this.simStepsLeft = 0;
+
+    this._bindEvents();
+    this.container.append(this.canvas);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(this.container);
+    this.resize();
+  }
+
+  _bindEvents() {
+    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (!this.active) return;
+      this.canvas.setPointerCapture(e.pointerId);
+      this.dragging = true;
+      this.dragMoved = false;
+      this.dragButton = e.shiftKey || e.button === 2 ? 2 : 0;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+    });
+    this.canvas.addEventListener("pointermove", (e) => {
+      if (!this.active) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      if (this.dragging) {
+        const dx = e.clientX - this.lastX;
+        const dy = e.clientY - this.lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 2) this.dragMoved = true;
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
+        if (this.dragButton === 2) {
+          this.panX += dx;
+          this.panY += dy;
+        } else {
+          this.yaw += dx * 0.0065;
+          this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch + dy * 0.0065));
+        }
+        this._requestFrame();
+      } else {
+        const hit = this._pick(mx, my);
+        const nextHover = hit ? hit.id : null;
+        if (nextHover !== this.hoveredId) {
+          this.hoveredId = nextHover;
+          this.canvas.style.cursor = nextHover ? "pointer" : "grab";
+          this._requestFrame();
+        }
+      }
+    });
+    this.canvas.addEventListener("pointerup", (e) => {
+      if (!this.active) return;
+      if (this.canvas.hasPointerCapture(e.pointerId)) {
+        this.canvas.releasePointerCapture(e.pointerId);
+      }
+      const wasDrag = this.dragMoved;
+      this.dragging = false;
+      if (!wasDrag) {
+        const rect = this.canvas.getBoundingClientRect();
+        const hit = this._pick(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit) {
+          this.selectedId = hit.id;
+          this.onSelect({ id: hit.id, ...hit.data });
+          this._requestFrame();
+        }
+      }
+    });
+    this.canvas.addEventListener("dblclick", (e) => {
+      if (!this.active) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const hit = this._pick(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) this.onDblClick(hit.id);
+    });
+    this.canvas.addEventListener("wheel", (e) => {
+      if (!this.active) return;
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 1.12 : 0.89;
+      this.zoomBy(1 / factor);
+    }, { passive: false });
+  }
+
+  setVisible(visible) {
+    this.active = Boolean(visible);
+    this.canvas.hidden = !this.active;
+    if (this.active) {
+      this.resize();
+      this._requestFrame();
+    } else if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  applyTheme(theme) {
+    this.theme = theme === "light" ? "light" : "dark";
+    this._requestFrame();
+  }
+
+  setEdgeFilter(relation) {
+    this.edgeFilter = relation || "";
+    this._requestFrame();
+  }
+
+  toggleAutoRotate(force) {
+    this.autoRotate = typeof force === "boolean" ? force : !this.autoRotate;
+    this._requestFrame();
+    return this.autoRotate;
+  }
+
+  setData(elements, overlays = {}) {
+    const rawNodes = [];
+    const rawEdges = [];
+    for (const item of elements || []) {
+      if (item.data && item.data.source && item.data.target) rawEdges.push(item);
+      else if (item.data && item.data.id) rawNodes.push(item);
+    }
+
+    const prevPos = new Map(this.nodes.map((n) => [n.id, { x: n.x, y: n.y, z: n.z }]));
+    const count = Math.max(1, rawNodes.length);
+    const radius = Math.max(170, Math.min(420, 95 + Math.sqrt(count) * 32));
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+    this.nodes = rawNodes.map((item, idx) => {
+      const id = item.data.id;
+      const classes = new Set(String(item.classes || "").split(/\s+/).filter(Boolean));
+      const existing = prevPos.get(id);
+      let x;
+      let y;
+      let z;
+      if (existing) {
+        ({ x, y, z } = existing);
+      } else {
+        // Fibonacci sphere placement with slight kind stratification so nodes start evenly spread
+        const t = count === 1 ? 0 : 1 - (idx / (count - 1)) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - t * t));
+        const theta = goldenAngle * idx + hashUnit(id) * 0.4;
+        const kindY = KIND_LAYER_Y[item.data.kind] ?? 0;
+        x = Math.cos(theta) * r * radius;
+        y = t * radius * 0.65 + kindY * 0.35;
+        z = Math.sin(theta) * r * radius;
+      }
+      return {
+        id,
+        data: item.data,
+        classes,
+        x,
+        y,
+        z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        radius: Math.max(7, Math.min(18, (item.data.size || 20) * 0.46)),
+      };
+    });
+
+    this.nodeMap = new Map(this.nodes.map((n) => [n.id, n]));
+    this.edges = rawEdges
+      .map((item) => ({
+        source: this.nodeMap.get(item.data.source),
+        target: this.nodeMap.get(item.data.target),
+        data: item.data,
+        classes: new Set(String(item.classes || "").split(/\s+/).filter(Boolean)),
+      }))
+      .filter((e) => e.source && e.target);
+
+    this.applyOverlays(overlays);
+    this.relayout();
+  }
+
+  applyOverlays(overlays = {}) {
+    const clearSet = ["god", "bridge", "cycle", "blast", "witness"];
+    for (const node of this.nodes) {
+      for (const cls of clearSet) node.classes.delete(cls);
+    }
+    const mark = (ids, cls) => {
+      for (const id of ids || []) {
+        const node = this.nodeMap.get(id);
+        if (node) node.classes.add(cls);
+      }
+    };
+    mark(overlays.godNodes, "god");
+    mark(overlays.bridges, "bridge");
+    mark(overlays.cycles, "cycle");
+    mark(overlays.blast, "blast");
+    mark(overlays.witness, "witness");
+    this._requestFrame();
+  }
+
+  relayout() {
+    if (!this.nodes.length) {
+      this._requestFrame();
+      return;
+    }
+    // Run fast deterministic 3D force relaxation so nodes never clump
+    this._runForceSteps(95);
+    this.simStepsLeft = 28;
+    this.fit();
+    this._requestFrame();
+  }
+
+  _runForceSteps(steps) {
+    const nodes = this.nodes;
+    const n = nodes.length;
+    if (n <= 1) return;
+    const repulsion = n > 120 ? 15000 : 22000;
+    const idealLen = n > 120 ? 115 : 135;
+    const minDist = n > 120 ? 52 : 68;
+    const gravity = 0.012;
+
+    for (let s = 0; s < steps; s += 1) {
+      const cooling = Math.max(0.2, 1 - s / (steps + 20));
+      for (let i = 0; i < n; i += 1) {
+        const a = nodes[i];
+        // Centering gravity + gentle Y layer pull
+        const targetY = KIND_LAYER_Y[a.data.kind] ?? 0;
+        a.vx += (-a.x * gravity);
+        a.vy += ((targetY - a.y) * gravity * 1.15);
+        a.vz += (-a.z * gravity);
+
+        for (let j = i + 1; j < n; j += 1) {
+          const b = nodes[j];
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let dz = a.z - b.z;
+          let distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq < 1) {
+            dx = (hashUnit(`${a.id}:${j}`) - 0.5) * 4;
+            dy = (hashUnit(`${b.id}:${i}`) - 0.5) * 4;
+            dz = (hashUnit(`${a.id}:${b.id}`) - 0.5) * 4;
+            distSq = dx * dx + dy * dy + dz * dz + 1;
+          }
+          const dist = Math.sqrt(distSq);
+          let force = repulsion / (distSq + 180);
+          if (dist < minDist) {
+            force += (minDist - dist) * 0.42;
+          }
+          const fx = (dx / dist) * force;
+          const fy = (dy / dist) * force;
+          const fz = (dz / dist) * force;
+          a.vx += fx; a.vy += fy; a.vz += fz;
+          b.vx -= fx; b.vy -= fy; b.vz -= fz;
+        }
+      }
+
+      // Edge springs
+      for (const edge of this.edges) {
+        const a = edge.source;
+        const b = edge.target;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dz = b.z - a.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        const delta = (dist - idealLen) * 0.024;
+        const fx = (dx / dist) * delta;
+        const fy = (dy / dist) * delta;
+        const fz = (dz / dist) * delta;
+        a.vx += fx; a.vy += fy; a.vz += fz;
+        b.vx -= fx; b.vy -= fy; b.vz -= fz;
+      }
+
+      // Integrate with damping & clamp max velocity
+      for (const a of nodes) {
+        const speed = Math.sqrt(a.vx * a.vx + a.vy * a.vy + a.vz * a.vz);
+        const cap = 26 * cooling;
+        if (speed > cap) {
+          const scale = cap / speed;
+          a.vx *= scale; a.vy *= scale; a.vz *= scale;
+        }
+        a.x += a.vx;
+        a.y += a.vy;
+        a.z += a.vz;
+        a.vx *= 0.72;
+        a.vy *= 0.72;
+        a.vz *= 0.72;
+      }
+    }
+
+    // Recenter around origin
+    let cx = 0; let cy = 0; let cz = 0;
+    for (const a of nodes) { cx += a.x; cy += a.y; cz += a.z; }
+    cx /= n; cy /= n; cz /= n;
+    for (const a of nodes) { a.x -= cx; a.y -= cy; a.z -= cz; }
+  }
+
+  fit() {
+    if (!this.nodes.length) {
+      this.distance = 580;
+      this.panX = 0;
+      this.panY = 0;
+      this._requestFrame();
+      return;
+    }
+    let maxR = 120;
+    for (const n of this.nodes) {
+      const r = Math.sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+      if (r > maxR) maxR = r;
+    }
+    this.distance = Math.max(320, Math.min(1800, maxR * 2.55));
+    this.panX = 0;
+    this.panY = 0;
+    this._requestFrame();
+  }
+
+  center() {
+    this.yaw = 0.55;
+    this.pitch = 0.28;
+    this.fit();
+  }
+
+  zoomBy(factor) {
+    this.distance = Math.max(160, Math.min(2400, this.distance / factor));
+    this._requestFrame();
+  }
+
+  select(id) {
+    this.selectedId = id;
+    const node = this.nodeMap.get(id);
+    if (node) {
+      // Gently orient camera toward the selected node
+      this.panX = 0;
+      this.panY = 0;
+    }
+    this._requestFrame();
+  }
+
+  resize() {
+    const rect = this.container.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width || 800));
+    const h = Math.max(320, Math.round(rect.height || 520));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.width = w;
+    this.height = h;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._requestFrame();
+  }
+
+  _requestFrame() {
+    if (!this.active || this.rafId) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = 0;
+      if (!this.active) return;
+      if (this.simStepsLeft > 0) {
+        this._runForceSteps(2);
+        this.simStepsLeft -= 1;
+      }
+      if (this.autoRotate && !this.dragging) {
+        this.yaw += 0.0045;
+      }
+      this._draw();
+      if (this.simStepsLeft > 0 || this.autoRotate) {
+        this._requestFrame();
+      }
+    });
+  }
+
+  _project(x, y, z) {
+    const cy = Math.cos(this.yaw);
+    const sy = Math.sin(this.yaw);
+    const cp = Math.cos(this.pitch);
+    const sp = Math.sin(this.pitch);
+
+    const rx = x * cy - z * sy;
+    const rz1 = x * sy + z * cy;
+    const ry = y * cp - rz1 * sp;
+    const rz = y * sp + rz1 * cp;
+
+    const fov = 560;
+    const depth = this.distance + rz;
+    if (depth < 40) return null;
+    const scale = fov / depth;
+    return {
+      sx: this.width / 2 + this.panX + rx * scale,
+      sy: this.height / 2 + this.panY + ry * scale,
+      scale,
+      depth,
+      rz,
+    };
+  }
+
+  _pick(mx, my) {
+    // projected is sorted back-to-front, so iterate front-to-back
+    for (let i = this.projected.length - 1; i >= 0; i -= 1) {
+      const p = this.projected[i];
+      const hitR = Math.max(10, p.screenR + 5);
+      const dx = mx - p.sx;
+      const dy = my - p.sy;
+      if (dx * dx + dy * dy <= hitR * hitR) return p.node;
+    }
+    return null;
+  }
+
+  _ringColor(node) {
+    for (const key of ["witness", "blast", "cycle", "bridge", "god", "added", "changed", "removed"]) {
+      if (node.classes.has(key)) return OVERLAY_RINGS[key];
+    }
+    return null;
+  }
+
+  _drawReferenceGrid(ctx, isLight) {
+    // Subtle 3D orbital rings at y = 140 for spatial depth cues
+    ctx.save();
+    ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(148, 163, 184, 0.09)";
+    ctx.lineWidth = 1;
+    const ringY = 145;
+    for (const r of [140, 260]) {
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= 48; i += 1) {
+        const ang = (i / 48) * Math.PI * 2;
+        const p = this._project(Math.cos(ang) * r, ringY, Math.sin(ang) * r);
+        if (!p) { started = false; continue; }
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _draw() {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const isLight = this.theme === "light";
+
+    // Subtle radial depth backdrop
+    const bg = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, Math.max(w, h) * 0.72);
+    if (isLight) {
+      bg.addColorStop(0, "#ffffff");
+      bg.addColorStop(1, "#eef3f9");
+    } else {
+      bg.addColorStop(0, "#121a26");
+      bg.addColorStop(1, "#090d13");
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    if (!this.nodes.length) {
+      ctx.fillStyle = isLight ? "#475569" : "#94a3b8";
+      ctx.font = "13px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No nodes to display in 3D.", w / 2, h / 2);
+      return;
+    }
+
+    this._drawReferenceGrid(ctx, isLight);
+
+    // Project all nodes
+    const projMap = new Map();
+    const projected = [];
+    for (const node of this.nodes) {
+      const p = this._project(node.x, node.y, node.z);
+      if (!p) continue;
+      const screenR = Math.max(3.5, Math.min(26, node.radius * p.scale * 1.15));
+      const item = { node, ...p, screenR };
+      projMap.set(node.id, item);
+      projected.push(item);
+    }
+    // Sort back-to-front (largest depth drawn first)
+    projected.sort((a, b) => b.depth - a.depth);
+    this.projected = projected;
+
+    // Active neighborhood for hover dimming
+    const activeId = this.hoveredId || this.selectedId;
+    const activeNeighbors = new Set();
+    if (this.hoveredId) {
+      activeNeighbors.add(this.hoveredId);
+      for (const e of this.edges) {
+        if (this.edgeFilter && e.data.relation !== this.edgeFilter) continue;
+        if (e.source.id === this.hoveredId) activeNeighbors.add(e.target.id);
+        if (e.target.id === this.hoveredId) activeNeighbors.add(e.source.id);
+      }
+    }
+
+    // Draw edges
+    ctx.save();
+    for (const edge of this.edges) {
+      if (this.edgeFilter && edge.data.relation !== this.edgeFilter) continue;
+      const a = projMap.get(edge.source.id);
+      const b = projMap.get(edge.target.id);
+      if (!a || !b) continue;
+      const isHighlighted = !this.hoveredId
+        || (edge.source.id === this.hoveredId || edge.target.id === this.hoveredId);
+      const avgDepth = (a.depth + b.depth) / 2;
+      const depthAlpha = Math.max(0.18, Math.min(0.85, 680 / Math.max(240, avgDepth)));
+      const alpha = isHighlighted ? depthAlpha : 0.08;
+
+      let color = edge.data.ecolor || "#7d93b0";
+      let width = 1.15;
+      let dashed = edge.data.bucket === "heuristic";
+      if (edge.data.bucket === "scip") { color = "#52dbc8"; width = 2.1; }
+      if (edge.classes.has("added")) { color = "#45c98a"; width = 2.2; }
+      if (edge.classes.has("removed")) { color = "#ff6b78"; width = 1.6; dashed = true; }
+
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = isHighlighted && this.hoveredId ? width * 1.35 : width;
+      ctx.setLineDash(dashed ? [5, 4] : []);
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+
+      // Subtle directional arrowhead on front/highlighted edges
+      if (isHighlighted && a.scale > 0.55) {
+        const dx = b.sx - a.sx;
+        const dy = b.sy - a.sy;
+        const len = Math.hypot(dx, dy);
+        if (len > b.screenR + 12) {
+          const ux = dx / len;
+          const uy = dy / len;
+          const tx = b.sx - ux * (b.screenR + 3);
+          const ty = b.sy - uy * (b.screenR + 3);
+          const ah = 5.5;
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx - ux * ah - uy * (ah * 0.55), ty - uy * ah + ux * (ah * 0.55));
+          ctx.lineTo(tx - ux * ah + uy * (ah * 0.55), ty - uy * ah - ux * (ah * 0.55));
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // Draw nodes (3D shaded spheres) back-to-front
+    for (const p of projected) {
+      const { node, sx, sy, screenR, depth } = p;
+      const dimmed = this.hoveredId && !activeNeighbors.has(node.id);
+      const fog = Math.max(0.32, Math.min(1, 780 / Math.max(260, depth)));
+      const alpha = dimmed ? 0.14 : (node.classes.has("removed") ? fog * 0.72 : fog);
+      const baseColor = node.data.color || "#7b8fa8";
+      const ring = this._ringColor(node);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Soft outer glow for selected/hovered/overlay nodes
+      if (!dimmed && (node.id === this.selectedId || node.id === this.hoveredId || ring)) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, screenR + 4.5, 0, Math.PI * 2);
+        ctx.strokeStyle = node.id === this.selectedId ? (isLight ? "#0f172a" : "#ffffff") : (ring || baseColor);
+        ctx.lineWidth = node.id === this.selectedId ? 2.6 : 2.1;
+        if (node.classes.has("removed")) ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 3D sphere shading
+      const grad = ctx.createRadialGradient(
+        sx - screenR * 0.34, sy - screenR * 0.34, screenR * 0.12,
+        sx, sy, screenR,
+      );
+      grad.addColorStop(0, isLight ? "#ffffff" : "rgba(255,255,255,0.85)");
+      grad.addColorStop(0.28, baseColor);
+      grad.addColorStop(1, isLight ? "rgba(15,23,42,0.55)" : "rgba(4,8,14,0.82)");
+
+      ctx.beginPath();
+      if (node.data.kind === "cluster") {
+        const rw = screenR * 2.1;
+        const rh = screenR * 1.45;
+        ctx.roundRect(sx - rw / 2, sy - rh / 2, rw, rh, 6);
+      } else {
+        ctx.arc(sx, sy, screenR, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = isLight ? "rgba(15,23,42,0.28)" : "rgba(255,255,255,0.22)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw non-overlapping labels front-to-back (priority: hovered, selected, overlay/diff, high-degree, closest)
+    const labelCandidates = [...projected].sort((a, b) => {
+      const score = (item) => {
+        const id = item.node.id;
+        if (id === this.hoveredId) return 10000;
+        if (id === this.selectedId) return 9000;
+        if (this._ringColor(item.node)) return 5000 - item.depth;
+        if (item.node.data.kind === "cluster") return 3500 - item.depth;
+        return (item.node.data.degree || 0) * 40 - item.depth;
+      };
+      return score(b) - score(a);
+    });
+
+    const placedBoxes = [];
+    ctx.save();
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const textBg = isLight ? "rgba(255,255,255,0.9)" : "rgba(12,16,22,0.86)";
+    const textFg = isLight ? "#102033" : "#edf3fb";
+
+    for (const p of labelCandidates) {
+      const { node, sx, sy, screenR } = p;
+      const force = node.id === this.hoveredId || node.id === this.selectedId;
+      if (!force && this.hoveredId && !activeNeighbors.has(node.id)) continue;
+      if (!force && p.scale < 0.42 && !this._ringColor(node)) continue;
+
+      const label = String(node.data.label || node.id);
+      const tw = ctx.measureText(label).width + 10;
+      const th = 18;
+      const bx = sx - tw / 2;
+      const by = sy + screenR + 5;
+      if (bx < 4 || by < 4 || bx + tw > w - 4 || by + th > h - 4) continue;
+
+      if (!force) {
+        let overlaps = false;
+        for (const box of placedBoxes) {
+          if (bx < box.x + box.w + 4 && bx + tw + 4 > box.x && by < box.y + box.h + 3 && by + th + 3 > box.y) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (overlaps) continue;
+      }
+      placedBoxes.push({ x: bx, y: by, w: tw, h: th });
+
+      ctx.fillStyle = textBg;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, th, 4);
+      ctx.fill();
+      ctx.fillStyle = textFg;
+      ctx.fillText(label, sx, by + 3);
+      if (placedBoxes.length >= 42 && !force) break;
+    }
+
+    // Subtle 3D navigation hint in bottom-left
+    ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = isLight ? "rgba(15,23,42,0.5)" : "rgba(148,163,184,0.6)";
+    ctx.fillText("3D · Drag: orbit · Shift+Drag: pan · Wheel: zoom · Dbl-click: focus/expand", 12, h - 18);
+    ctx.restore();
+  }
+}

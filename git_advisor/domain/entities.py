@@ -11,13 +11,6 @@ class DomainModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
 
-class RepoId(DomainModel):
-    source: str
-    first_revision: str = ""
-    extractor: str = ""
-    paths: tuple[str, ...] = ()
-
-
 class CommitRecord(DomainModel):
     sha: str
     tree: str
@@ -58,13 +51,6 @@ class GraphEdge(DomainModel):
     @property
     def key(self) -> tuple[str, str, str]:
         return self.source, self.relation, self.target
-
-
-class Diagnostic(DomainModel):
-    path: str
-    line: int
-    kind: str
-    detail: str
 
 
 class FreshnessReport(DomainModel):

@@ -51,7 +51,7 @@ from benchmarks.cross_repo_transfer import (
 from benchmarks.eval_monorepo_issues import load_or_train_python_ranker
 from git_advisor.advisor.calibration import LogCQRHurdle, fit_log_cqr_hurdle
 from git_advisor.advisor.impact_ranker import HybridImpactRanker
-from git_advisor.advisor.space_bridge import SpaceBridge, encode_file_structural, encode_intent_hashed
+from benchmarks.space_bridge import SpaceBridge, encode_file_structural, encode_intent_hashed
 
 
 # (category, language, repo_slug, git_url, clone_depth)

@@ -1,7 +1,6 @@
 """Test doubles for unit layer (no disk, no DB, no git subprocess)."""
 
 from git_advisor.infrastructure.db.uow import InMemoryUoW
-from git_advisor.infrastructure.git.subprocess_git import SubprocessGitClient
 
 
 class FakeGitClient:
@@ -35,4 +34,4 @@ class FakeGitClient:
         return {oid: 0 for oid in oids}
 
 
-__all__ = ["FakeGitClient", "InMemoryUoW", "SubprocessGitClient"]
+__all__ = ["FakeGitClient", "InMemoryUoW"]

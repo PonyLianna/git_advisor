@@ -141,18 +141,41 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
         } | report
 
     @app.get("/api/graph")
-    def graph(revision: str | None = None, scope: str | None = None, hops: int = 0) -> dict:
-        from git_advisor.core.graph import Graph, graph_delta
+    def graph(revision: str | None = None, scope: str | None = None, hops: int = 0,
+              compare_from: str | None = None) -> dict:
+        from git_advisor.core.graph import graph_delta
 
         with make_uow(read=True) as uow:
             index = uow.index
             row = index.find(revision)
             current = index.graph(row, scope, hops)
-            rows = uow.snapshots.rows()
-            previous_row = next((item for item in rows if item["position"] == row["position"] - 1), None)
-            previous = index.graph(previous_row, scope, hops) if previous_row is not None else None
-            delta = graph_delta(previous, current) if previous is not None else None
-        return {"revision": row["sha"], "scope": scope, "delta": delta} | current.as_record()
+            if compare_from:
+                base_row = index.find(compare_from)
+                previous = index.graph(base_row, scope, hops)
+                base_sha = base_row["sha"]
+                delta = graph_delta(previous, current)
+            else:
+                rows = uow.snapshots.rows()
+                previous_row = next((item for item in rows if item["position"] == row["position"] - 1), None)
+                previous = index.graph(previous_row, scope, hops) if previous_row is not None else None
+                base_sha = previous_row["sha"] if previous_row is not None else None
+                delta = graph_delta(previous, current) if previous is not None else None
+        return {
+            "revision": row["sha"],
+            "compare_from": base_sha,
+            "scope": scope,
+            "delta": delta,
+        } | current.as_record()
+
+    @app.get("/api/embedding-map")
+    def embedding_map(max_points: int = Query(default=200, ge=2, le=500)) -> dict:
+        from git_advisor.core.embedding_map import build_embedding_map
+
+        database = state["database"]
+        if not database.is_file():
+            return {"schema": "embedding-map-v1", "points": [], "explained_variance": [0.0, 0.0]}
+        with make_uow(read=True) as uow:
+            return build_embedding_map(uow.snapshots.rows(), max_points=max_points)
 
     @app.get("/api/report")
     def report(revision: str | None = None, scope: str = ".", limit: int = Query(default=20, ge=0),
