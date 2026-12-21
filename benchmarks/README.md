@@ -2,7 +2,7 @@
 
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
-## 1. Unit & Integration Test Suite (Offline, 98 tests)
+## 1. Unit & Integration Test Suite (Offline, 173 tests)
 
 Verifies every core subsystem (`advise`, `LogCQRHurdle + ACI`, `HybridImpactRanker`, `optimize-structure`, `select-tests`, `verify-refactor`, `agent-loop`, `mcp-serve`, and the local viewer):
 
@@ -14,7 +14,7 @@ python -m unittest discover -s tests -v
 
 ## 2. Live Stdio MCP Benchmark (Offline + Optional OSS)
 
-Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 6 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
+Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 7 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
 
 ```bash
 # Completely offline (~5 seconds)

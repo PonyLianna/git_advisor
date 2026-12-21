@@ -1,15 +1,18 @@
 # git_advisor
 
-**A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP server) backed by real multi-language benchmarks.** *(v0.1.0)*
+**A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP server) backed by real multi-language benchmarks.** *(v0.2.0)*
 
-`git_advisor` indexes Git history into a single local SQLite database without touching your working tree, builds a file/symbol dependency graph, and gives both developers and AI coding agents six concrete capabilities:
+New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP setup guide](docs/guides/02-mcp-setup.md). The full documentation map is in [docs/README.md](docs/README.md).
+
+`git_advisor` indexes Git history into a single local SQLite database without touching your working tree, builds a file/symbol dependency graph, and gives both developers and AI coding agents seven concrete capabilities:
 
 1. **Impact & Risk Forecasting (`advise`)** — Given a natural-language task, predicts which files will change, estimates a calibrated conformal blast-radius interval, and surfaces hub-guarded historical risk precedents in ~330 tokens.
 2. **Structure Optimization (`optimize-structure`)** — Detects cross-file and within-file AST-body code clones (clustered to prevent clique noise, flagging stack-sensitive APIs like `warnings.warn`), decorator-aware dead functions, directional TF-IDF misplaced modules, and hard import cycles vs. lazy runtime back-edges.
 3. **Targeted Test Selection (`select-tests`)** — Combines reverse static imports, historical test↔source co-change, path stems, and symbol tokens to pick minimal regression test files (~89% suite reduction).
 4. **Isolated Sandbox Verification (`verify-refactor`)** — Exports the base commit via `git archive` into a clean temporary directory, applies proposed edits, runs targeted tests + live dependency graph extraction, and certifies `CERTIFIED_SAFE` or rejects (`REJECTED_TESTS_FAILED`, `REJECTED_NEW_CYCLE`, `REJECTED_SYNTAX_ERROR`, `REJECTED_EDIT_ERROR`).
 5. **Bounded Agent Loop (`agent-loop`)** — Runs a `Propose → Verify → Refine` loop (deterministic or backed by local Ollama / pluggable LLM) that feeds test failure output back on rejection and emits edits **only** when `CERTIFIED_SAFE`.
-6. **Zero-Dependency MCP Server (`mcp-serve`)** — Exposes all tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching) to Antigravity, Claude Code, Cursor, or Codex.
+6. **Fast Pre-Commit Gate (`gate`)** — In well under a second (no tests), reviews staged/listed files and returns `PASS | WARN | BLOCK` with explicit reasons: new import cycles, public API breakage, blast radius, and incomplete structural walks (`unused_axes`).
+7. **Zero-Dependency MCP Server (`mcp-serve`)** — Exposes 7 tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching and `minimal | review | refactor | full` presets) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
 
 ---
 
@@ -19,6 +22,8 @@ Requires **Python 3.10+** and **Git** (`numpy` is required for `advise` / `optim
 
 ```bash
 pip install -e ".[embeddings]"
+# or, if pip is unavailable (common on Windows):
+# uv pip install -e ".[embeddings]"
 
 # 1. Index the last 100 commits of any local or remote Git repository
 git-advisor --db repo.sqlite index /path/to/your-repo --limit 100
@@ -34,6 +39,10 @@ git-advisor --db repo.sqlite select-tests --file src/auth/session.py
 
 # 5. Verify a candidate refactoring in a clean isolated checkout (never mutates your repo)
 git-advisor --db repo.sqlite verify-refactor --candidate dead-1 --record
+
+# 6. Fast pre-commit gate (PASS | WARN | BLOCK) and Markdown architecture report
+git-advisor --db repo.sqlite gate --staged
+git-advisor --db repo.sqlite report --output GRAPH_REPORT.md
 ```
 
 ---
@@ -53,7 +62,47 @@ Add this once to your MCP client config (for example `~/.gemini/config/mcp_confi
 }
 ```
 
-Use `--read-only` to expose only the 4 read-only analysis tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_optimize_structure`, `git_advisor_select_tests`) and disable sandboxed test execution (`git_advisor_verify_refactor`, `git_advisor_agent_loop`).
+Use `--read-only` to expose only the 5 read-only analysis tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_optimize_structure`, `git_advisor_select_tests`, `git_advisor_gate`) and disable sandboxed test execution (`git_advisor_verify_refactor`, `git_advisor_agent_loop`). Use `--preset minimal|review|refactor|full` to trade off prompt tokens against available tools. Install into an agent config automatically with `git-advisor install --target cursor --preset review`.
+
+---
+
+## Client Setup by Platform
+
+The same stdio server works with every supported client. Use the viewer tab **Corpus & Setup → MCP setup** or `git-advisor install --target <platform> --preset <preset>`; `--dry-run` previews changes without writing files.
+
+| Platform | Config location | Manual snippet / command |
+|---|---|---|
+| **Antigravity** | `~/.gemini/config/mcp_config.json` | `{"mcpServers": {"git_advisor": {"command": "python", "args": ["-m", "git_advisor", "mcp-serve"]}}}` · `git-advisor install --target antigravity --preset review` |
+| **Codex** | `~/.codex/config.toml` | `[mcp_servers.git_advisor]` / `command = "python"` / `args = ["-m", "git_advisor", "mcp-serve"]` · `git-advisor install --target codex --preset review` |
+| **Cursor** | `~/.cursor/mcp.json` | `{"mcpServers": {"git_advisor": {"command": "python", "args": ["-m", "git_advisor", "mcp-serve"]}}}` · `git-advisor install --target cursor --preset review` |
+| **Hermes** | `~/.hermes/config.yaml` | `mcp_servers:` → `git_advisor:` with `command: "python"` and `args: ["-m", "git_advisor", "mcp-serve"]` · `git-advisor install --target hermes --preset review` |
+
+All clients accept `--preset minimal|review|refactor|full` to limit exposed tools; run `python -m git_advisor mcp-serve --read-only` (or pass `"mcp-serve", "--read-only"` in the args array) to expose only the five read-only analysis tools. Agents discover local indexes through `git_advisor_list_indexes` or use the server's default `--db`. The viewer's **MCP setup** panel generates the exact snippet and command for the selected client and preset, and copies it to the clipboard — it never writes configuration files.
+
+---
+
+## MCP ON vs OFF Agent Benchmark
+
+What does the MCP server actually save an AI coding agent? We ran a controlled A/B test through the **Hermes CLI** with identical profile settings, model `ocg/deepseek-v4.1-flash`, fresh sessions, a 12-turn budget, and a snapshot of this repository. The **ON** arm connected `git_advisor` MCP (7 tools); the **OFF** arm had no MCP but could still run terminal commands — and did use the `git_advisor` CLI there. So this compares **MCP tool calls vs. discovering and invoking the CLI through the shell**, not MCP vs. no tooling at all.
+
+### Tasks and results
+
+| Task | ON (with MCP), s | OFF (CLI via shell), s | MCP calls in ON | Result |
+|---|---:|---:|---:|---|
+| `optimize-structure` top-3 candidates | 26.2 | 60.9 | 1 | both 3/3 |
+| `select-tests` for `freshness.py` | 20.4 | 67.8 | 2 | both 5/5 |
+| `gate` for `breaking.py` | 28.7 | 40.8 | 2 | both correct: `WARN`, 3 reason codes, 29 files |
+| Navigate to `_scip_guard` implementation | 25.4 | 24.2 | 0 | both correct |
+
+### Bottom line
+
+- **Accuracy:** **4/4 with MCP and 4/4 without it.** In this small sample, MCP did not change correctness; the baseline agent could discover the CLI and finish the code-navigation task too.
+- **Speed:** mean **25.2 s ON vs. 48.4 s OFF**; total **100.7 s vs. 193.7 s** — **1.92× faster with MCP**.
+- **Token efficiency:** input tokens **377,693 vs. 926,709 (−59.2%)**; output tokens **2,394 vs. 5,469 (−56.2%)**.
+- **Tool overhead:** **14 tool calls vs. 35**; **5 of the 14 ON calls were MCP calls**.
+- **Product fix found by the benchmark:** `git_advisor_list_indexes` with no `root_dir` scanned the gateway process's `cwd` instead of the directory of the configured `--db`, causing a long/hung lookup under the Hermes gateway. It now defaults to `database.parent`, with a regression check in `tests/test_agent_loop_and_mcp.py`.
+
+The takeaway: agents that already have shell access still finish the same tasks correctly without MCP, but exposing `git_advisor` as first-class MCP tools removes CLI discovery and shell round-trips, cutting wall time nearly in half and token use by more than half in this benchmark.
 
 ---
 
@@ -122,7 +171,7 @@ To verify generalization beyond Python, a single `HybridImpactRanker` was traine
 
 ## Interactive Graph Viewer, Prospective Benchmarks & Advanced CLI
 
-`git_advisor` also ships a local localhost web viewer (`git-advisor --db repo.sqlite view`) with an interactive architecture graph, 3D commit embedding trajectory, reuse planner, side-by-side plan comparison, and prospective forecast capture/scoring:
+`git_advisor` also ships a local localhost web viewer (`git-advisor --db repo.sqlite view`) with five product tabs (Advise & Impact, Graph & Topology, Audit & Refactor, Pre-Commit Gate & Tests, Corpus & Setup), index freshness and SCIP badges, dark/light themes, graph overlays, and a Research Lab menu for the legacy 3D embedding, placement, reuse, and plan-comparison tools. Everything is local HTML/CSS/vanilla JS served from `127.0.0.1` with `Content-Security-Policy: default-src 'self'` and zero external requests:
 
 ```bash
 # Open the interactive graph viewer (or --forecast-only for read-only agent API)
@@ -137,7 +186,7 @@ git-advisor --db repo.sqlite benchmark-outcomes
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full unit test suite (98 tests, zero external services required)
+# Run the full unit test suite (173 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

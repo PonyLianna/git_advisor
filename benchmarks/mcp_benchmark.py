@@ -1,8 +1,8 @@
 """Reproducible Live Stdio MCP End-to-End Benchmark for git-advisor.
 
 Spawns the real `python -m git_advisor mcp-serve` server over stdio JSON-RPC 2.0 and exercises
-all 6 MCP tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_select_tests`,
-`git_advisor_optimize_structure`, `git_advisor_verify_refactor`, `git_advisor_agent_loop`) plus JSONL and
+all 7 MCP tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_select_tests`,
+`git_advisor_optimize_structure`, `git_advisor_gate`, `git_advisor_verify_refactor`, `git_advisor_agent_loop`) plus JSONL and
 Content-Length framing and `--read-only` isolation.
 
 Works completely offline by default (building a deterministic multi-commit Python Git repo
@@ -291,6 +291,14 @@ def run_benchmark(include_oss: bool = False) -> dict:
                 selected = [t["path"] for t in res.get("selected_tests", [])]
                 ok = bool(selected) and selected[0] == expected_test
                 record("git_advisor_select_tests", cid, ok, ms, f"selected={selected}")
+
+            # git_advisor_gate (fast structural gate over an indexed file set)
+            res, ms = client.call_tool("git_advisor_gate", {
+                "database": db_str, "files": ["src/auth/tokens.py"],
+            })
+            gate_ok = res.get("schema") == "gate-v1" and res.get("verdict") in {"PASS", "WARN"}
+            record("git_advisor_gate", "safe_analysis", gate_ok, ms,
+                   f"verdict={res.get('verdict')}, elapsed={res.get('elapsed_ms')}ms")
 
             # git_advisor_optimize_structure (full report + compact plan check)
             res, ms = client.call_tool("git_advisor_optimize_structure", {"database": db_str, "llm_context": False})

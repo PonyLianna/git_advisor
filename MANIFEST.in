@@ -1,4 +1,4 @@
-include LICENSE README.md PLAN.md package.json package-lock.json requirements-*.txt
+include LICENSE README.md requirements-*.txt
 graft benchmarks
 graft docs
 graft fixtures
