@@ -1,22 +1,17 @@
 """Cohesive Pre-Change Decision Advisor subsystem."""
 
-from .advise import SCHEMA as ADVISORY_SCHEMA, advise
-from .agent_loop import (SCHEMA as AGENT_LOOP_SCHEMA, build_edit_prompt_context,
-                         ollama_edit_proposer, run_agent_loop)
-from .calibration import LogCQRHurdle, abstention_status, fit_log_cqr_hurdle
-from .context_pack import estimate_tokens, pack_llm_context, render_prompt_text
-from .grounding import BM25Index, CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
-from .impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix, fit_optional_gbdt
-from .mcp_server import McpServer, serve_stdio
-from .outcomes import DEFAULT_HORIZON, cache_outcomes, causal_file_risk, load_cached_outcomes, load_or_mine, mine
-from .risk_model import (RISK_FEATURE_NAMES, CommitRiskModel, bayesian_risk_estimate, benchmark_outcomes,
-                         churn_risk_estimate, shift_aware_risk)
-from .structure_audit import (LLM_PLAN_SCHEMA, SCHEMA as STRUCTURE_OPT_SCHEMA, detect_cycles,
-                              detect_dead_code, detect_duplicates, detect_misplacements, optimize_structure)
-from .test_selector import (SCHEMA as TEST_SELECTION_SCHEMA, build_test_command,
-                            is_runnable_test_file, select_tests)
-from .verifier import (SCHEMA as VERIFICATION_SCHEMA, apply_edits, edits_for_candidate,
-                       load_verifications, record_verification, verify_refactor)
+from git_advisor.advisor.advise import SCHEMA as ADVISORY_SCHEMA, advise
+from git_advisor.advisor.agent_loop import SCHEMA as AGENT_LOOP_SCHEMA, build_edit_prompt_context, ollama_edit_proposer, run_agent_loop
+from git_advisor.advisor.calibration import LogCQRHurdle, abstention_status, fit_log_cqr_hurdle
+from git_advisor.advisor.context_pack import estimate_tokens, pack_llm_context, render_prompt_text
+from git_advisor.advisor.grounding import BM25Index, CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
+from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix, fit_optional_gbdt
+from git_advisor.advisor.mcp_server import McpServer, serve_stdio
+from git_advisor.advisor.outcomes import DEFAULT_HORIZON, cache_outcomes, causal_file_risk, load_cached_outcomes, load_or_mine, mine
+from git_advisor.advisor.risk_model import RISK_FEATURE_NAMES, CommitRiskModel, bayesian_risk_estimate, benchmark_outcomes, churn_risk_estimate, shift_aware_risk
+from git_advisor.advisor.structure_audit import LLM_PLAN_SCHEMA, SCHEMA as STRUCTURE_OPT_SCHEMA, detect_cycles, detect_dead_code, detect_duplicates, detect_misplacements, optimize_structure
+from git_advisor.advisor.test_selector import SCHEMA as TEST_SELECTION_SCHEMA, build_test_command, is_runnable_test_file, select_tests
+from git_advisor.advisor.verifier import SCHEMA as VERIFICATION_SCHEMA, apply_edits, edits_for_candidate, load_verifications, record_verification, verify_refactor
 
 __all__ = [
     "ADVISORY_SCHEMA", "AGENT_LOOP_SCHEMA", "BM25Index", "CoChangeHistory", "CommitRiskModel", "DEFAULT_HORIZON",

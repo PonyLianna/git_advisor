@@ -28,9 +28,9 @@ class EmbeddingOptimizerTests(unittest.TestCase):
         self.connection = sqlite3.connect(":memory:")
         self.addCleanup(self.connection.close)
         self.connection.executescript("""
-            CREATE TABLE jepa_index (id INTEGER, settings TEXT);
-            CREATE TABLE jepa_snapshots (position INTEGER, sha TEXT, commit_record TEXT, changes TEXT, graph TEXT);
-            INSERT INTO jepa_index VALUES (1, '{}');
+            CREATE TABLE git_advisor_index (id INTEGER, settings TEXT);
+            CREATE TABLE git_advisor_snapshots (position INTEGER, sha TEXT, commit_record TEXT, changes TEXT, graph TEXT);
+            INSERT INTO git_advisor_index VALUES (1, '{}');
         """)
         graph = Graph()
         graph.add_node("file", "file", "main.py", PATH, 1)
@@ -43,7 +43,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
                 graph.add_node(key, "function", key, PATH, position + 2)
                 graph.add_edge("file", "CONTAINS", key, PATH, position + 2, "test")
             commit = {"sha": sha, "parents": SHAS[position - 1:position]}
-            self.connection.execute("INSERT INTO jepa_snapshots VALUES (?, ?, ?, ?, ?)",
+            self.connection.execute("INSERT INTO git_advisor_snapshots VALUES (?, ?, ?, ?, ?)",
                                     (position, sha, json.dumps(commit), json.dumps([{"path": PATH}]),
                                      json.dumps(graph.as_record())))
         self.index = Index(self.connection)
@@ -91,7 +91,7 @@ class EmbeddingOptimizerTests(unittest.TestCase):
         base.add_node("library", "file", "shared.py", "lib/shared.py", 1)
         base.add_edge("work", "CALLS", "library", PATH, 2, "test")
         base.diagnostic(PATH, 3, "unresolved_route", "Dynamic route")
-        self.connection.execute("UPDATE jepa_snapshots SET graph = ? WHERE sha = ?",
+        self.connection.execute("UPDATE git_advisor_snapshots SET graph = ? WHERE sha = ?",
                                 (json.dumps(base.as_record()), SHAS[3]))
 
         result = optimize(self.index, data, controls)

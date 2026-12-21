@@ -52,13 +52,13 @@ class Timeline:
     def vectors(self, locations: np.ndarray) -> np.ndarray:
         positions, inverse = np.unique(locations, return_inverse=True)
         with self.connect() as connection:
-            values = [json.loads(connection.execute("SELECT vector FROM jepa_snapshots WHERE position = ?",
+            values = [json.loads(connection.execute("SELECT vector FROM git_advisor_snapshots WHERE position = ?",
                                                     (int(position),)).fetchone()[0]) for position in positions]
         return np.asarray(values)[inverse].reshape((*locations.shape, len(values[0])))
 
     def actions(self, bases: list[int]) -> np.ndarray:
         with self.connect() as connection:
-            records = [connection.execute("SELECT commit_record FROM jepa_snapshots WHERE position = ?",
+            records = [connection.execute("SELECT commit_record FROM git_advisor_snapshots WHERE position = ?",
                                           (base + 1,)).fetchone()[0] for base in bases]
         return np.stack([hashed(set(words(json.loads(record)["subject"])), TEXT_DIMENSIONS) for record in records])
 
@@ -71,7 +71,7 @@ def lock_cohort(dataset: Path) -> dict[str, Timeline]:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
             commits = [Commit(sha, time, bool(scoped)) for sha, time, scoped in connection.execute(
                 "SELECT sha, json_extract(commit_record, '$.timestamp'), changes <> '[]' "
-                "FROM jepa_snapshots ORDER BY position")]
+                "FROM git_advisor_snapshots ORDER BY position")]
         cutoff = profile["training_transitions"]
         if (commits[0].sha != profile["first"] or commits[-1].sha != profile["tip"]
                 or commits[cutoff].sha != profile["train_through"]):

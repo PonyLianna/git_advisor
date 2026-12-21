@@ -48,7 +48,7 @@ class ArchivedHistory:
         train, test = [], []
         last_time = 0
         with self.timeline.connect() as db:
-            for position, changes in db.execute("SELECT position, changes FROM jepa_snapshots ORDER BY position"):
+            for position, changes in db.execute("SELECT position, changes FROM git_advisor_snapshots ORDER BY position"):
                 commit = self.timeline.commits[position]
                 last_time = max(last_time, commit.timestamp)
                 if not position or not any(

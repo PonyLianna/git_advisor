@@ -117,7 +117,7 @@ class OutcomesMinerTests(unittest.TestCase):
         report = cache_outcomes(self.db, horizon=2)
         with closing(sqlite3.connect(self.db)) as connection:
             idx = Index(connection)
-            count = connection.execute("SELECT COUNT(*) FROM jepa_outcomes").fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM git_advisor_outcomes").fetchone()[0]
             cached = load_cached_outcomes(idx, horizon=2)
             loaded = load_or_mine(idx, horizon=2)
         self.assertEqual(count, len(report["outcomes"]))

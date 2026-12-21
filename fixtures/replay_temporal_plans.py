@@ -39,7 +39,7 @@ def read_cases(pilot: Path) -> tuple[list, Timeline]:
             database = directory / f"{candidate}.sqlite"
             with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
                 rows = connection.execute("SELECT sha, json_extract(commit_record, '$.timestamp'), changes <> '[]' "
-                                          "FROM jepa_snapshots ORDER BY position").fetchall()
+                                          "FROM git_advisor_snapshots ORDER BY position").fetchall()
             cutoff = len(rows) - 2
             if rows[cutoff][0] != trial["base_sha"] or rows[-1][0] != actual["revision"]:
                 raise ValueError("An alternative index differs from its archived parent or outcome.")

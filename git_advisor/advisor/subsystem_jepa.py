@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .space_bridge import SpaceBridge, _l2_normalize, encode_file_structural, encode_intent_hashed
+from git_advisor.advisor.space_bridge import SpaceBridge, _l2_normalize, encode_file_structural, encode_intent_hashed
 
 
 SCHEMA = "subsystem-jepa-shock-v1"

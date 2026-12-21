@@ -35,9 +35,9 @@ class Timeline:
     @classmethod
     def open(cls, database: Path) -> "Timeline":
         with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
-            settings = json.loads(connection.execute("SELECT settings FROM jepa_index WHERE id = 1").fetchone()[0])
+            settings = json.loads(connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()[0])
             records = [json.loads(row[0]) for row in connection.execute(
-                "SELECT commit_record FROM jepa_snapshots ORDER BY position")]
+                "SELECT commit_record FROM git_advisor_snapshots ORDER BY position")]
         commits = [Commit(row["sha"], row["subject"], row["parents"], row["timestamp"]) for row in records]
         if any(after.parents[:1] != [before.sha] for before, after in zip(commits, commits[1:])):
             raise ValueError(f"The index at {database} is missing a first-parent transition.")
@@ -97,7 +97,7 @@ def fit_prefix(timeline: Timeline, cutoff: int, *, historical_paths: bool) -> tu
     declarations = 0
     with timeline.connect() as connection:
         index = Index(connection)
-        rows = connection.execute("SELECT position, graph, changes FROM jepa_snapshots WHERE position <= ? ORDER BY position", (cutoff,))
+        rows = connection.execute("SELECT position, graph, changes FROM git_advisor_snapshots WHERE position <= ? ORDER BY position", (cutoff,))
         before = index.graph(next(rows))
         for row in rows:
             after = index.graph(row)

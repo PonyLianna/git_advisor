@@ -58,11 +58,11 @@ def replay_cases(pilot: Path) -> list[dict]:
 def replay_index(base: str, scope: str, graph) -> Index:
     connection = sqlite3.connect(":memory:")
     connection.executescript("""
-        CREATE TABLE jepa_index (id INTEGER, settings TEXT);
-        CREATE TABLE jepa_snapshots (position INTEGER, sha TEXT, commit_record TEXT, changes TEXT, graph TEXT);
+        CREATE TABLE git_advisor_index (id INTEGER, settings TEXT);
+        CREATE TABLE git_advisor_snapshots (position INTEGER, sha TEXT, commit_record TEXT, changes TEXT, graph TEXT);
     """)
-    connection.execute("INSERT INTO jepa_index VALUES (?, ?)", (1, json.dumps({"paths": [scope]})))
-    connection.execute("INSERT INTO jepa_snapshots VALUES (?, ?, ?, ?, ?)",
+    connection.execute("INSERT INTO git_advisor_index VALUES (?, ?)", (1, json.dumps({"paths": [scope]})))
+    connection.execute("INSERT INTO git_advisor_snapshots VALUES (?, ?, ?, ?, ?)",
                        (0, base, json.dumps({"sha": base, "parents": []}), "[]", json.dumps(graph.as_record())))
     return Index(connection)
 

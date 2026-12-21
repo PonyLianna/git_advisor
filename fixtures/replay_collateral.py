@@ -42,7 +42,7 @@ def fit_prefix(timeline: Timeline, cutoff: int, *, noncontainment: bool = False)
     contexts, targets, disclosed = [], [], 0
     with timeline.connect() as connection:
         index = Index(connection)
-        rows = connection.execute("SELECT position, graph, changes FROM jepa_snapshots WHERE position <= ? ORDER BY position", (cutoff,))
+        rows = connection.execute("SELECT position, graph, changes FROM git_advisor_snapshots WHERE position <= ? ORDER BY position", (cutoff,))
         before = index.graph(next(rows))
         for row in rows:
             after = index.graph(row)
@@ -117,7 +117,7 @@ def capture(database: Path, manifest: Path, output: Path) -> dict:
         source_record = {"index": str(timeline.database), "through": source["through"], "transitions": len(x)}
         if study:
             with timeline.connect() as connection:
-                settings = json.loads(connection.execute("SELECT settings FROM jepa_index WHERE id = 1").fetchone()[0])
+                settings = json.loads(connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()[0])
             source_record.update(family=source["family"], extractor=settings["extractor"])
         sources.append(source_record)
     if not contexts:

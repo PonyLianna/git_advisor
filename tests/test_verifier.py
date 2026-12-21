@@ -212,10 +212,80 @@ class RefactorVerifierTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as ctx:
                 urlopen(req, timeout=10)
             self.assertEqual(ctx.exception.code, 404)
+            ctx.exception.close()
         finally:
             ro_server.shutdown()
             ro_server.server_close()
             ro_thread.join(timeout=2)
+
+
+
+class VerifierSymbolAndBreakingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo_path = self.root / "repo"
+        self.repo_path.mkdir()
+        _git(self.repo_path, "init", "-b", "main")
+        _git(self.repo_path, "config", "user.name", "Test")
+        _git(self.repo_path, "config", "user.email", "test@example.com")
+        _commit(self.repo_path, {
+            "pkg/__init__.py": "",
+            "pkg/api.py": (
+                "def public_api(x, y=1):\n"
+                "    return x + y\n\n"
+                "def _private_helper(x):\n"
+                "    return x\n"
+            ),
+            "tests/test_api.py": (
+                "import unittest\n"
+                "from pkg.api import public_api\n\n"
+                "class ApiTests(unittest.TestCase):\n"
+                "    def test_value(self):\n"
+                "        self.assertEqual(public_api(2), 3)\n"
+            ),
+        }, "feat: api")
+        self.db = self.root / "index.sqlite"
+        write_index(self.db, Repository(self.repo_path), "main", None, None, ("pkg", "tests"))
+        self.test_cmd = [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_symbol_edit_missing_returns_rejected_edit_error(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            result = verify_refactor(
+                Index(conn),
+                edits=[{"op": "replace_symbol_body", "path": "pkg/api.py", "name": "no_such",
+                        "body": "return 1"}],
+                test_cmd=self.test_cmd,
+            )
+        self.assertEqual(result["verdict"], "REJECTED_EDIT_ERROR")
+        self.assertIn("not found", result["edit_error"])
+
+    def test_symbol_edit_replace_body_certifies_and_strict_api_rejects_removal(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            ok = verify_refactor(
+                Index(conn),
+                edits=[{"op": "replace_symbol_body", "path": "pkg/api.py", "name": "public_api",
+                        "body": "return x + y  # edited"}],
+                test_cmd=self.test_cmd,
+            )
+        self.assertEqual(ok["verdict"], "CERTIFIED_SAFE", ok["reason"])
+        self.assertEqual(ok["applied_edits"][0]["op"], "replace_symbol_body")
+        with closing(sqlite3.connect(self.db)) as conn:
+            broken = verify_refactor(
+                Index(conn),
+                edits=[{"op": "replace_symbol_body", "path": "pkg/api.py", "name": "public_api",
+                        "body": "return x + y"},
+                       {"op": "delete_function", "path": "pkg/api.py", "name": "public_api"}],
+                test_cmd=[sys.executable, "-c", "pass"],
+                auto_select_tests=False,
+                strict_api=True,
+            )
+        # public_api deletion breaks public API; tests command trivial so only breaking can reject if no cycle
+        self.assertEqual(broken["verdict"], "REJECTED_BREAKING_API", broken["reason"])
+        self.assertTrue(broken["breaking_api"]["breaking"])
 
 
 if __name__ == "__main__":

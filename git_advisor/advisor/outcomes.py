@@ -8,13 +8,13 @@ from pathlib import Path, PurePosixPath
 import re
 import sqlite3
 
-from ..direction import HALF_LIFE, action_tag, role
-from ..graph import Graph
-from ..graph_actions import observed_call_cycles
-from ..index import Index
-from ..placement import repo_path
-from ..snapshots import compact_graph_id, scoped_paths
-from ..structure_embedding import coordinates, displacement
+from git_advisor.research.direction import HALF_LIFE, action_tag, role
+from git_advisor.core.graph import Graph
+from git_advisor.research.graph_actions import observed_call_cycles
+from git_advisor.core.index import Index
+from git_advisor.research.placement import repo_path
+from git_advisor.core.snapshots import compact_graph_id, scoped_paths
+from git_advisor.research.structure_embedding import coordinates, displacement
 
 
 VERSION = "git-outcomes-v2"
@@ -37,7 +37,7 @@ PROBLEM_DIAGNOSTICS = frozenset({
 })
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS jepa_outcomes (
+CREATE TABLE IF NOT EXISTS git_advisor_outcomes (
     scope TEXT NOT NULL,
     horizon INTEGER NOT NULL,
     position INTEGER NOT NULL,
@@ -163,7 +163,7 @@ def mine(index: Index, scope: str = ".", through: str | None = None, *,
     indexed_paths = index.settings().get("paths", [])
     rows = index.connection.execute(
         "SELECT position, sha, commit_record, changes, graph, lineages "
-        "FROM jepa_snapshots WHERE position <= ? ORDER BY position",
+        "FROM git_advisor_snapshots WHERE position <= ? ORDER BY position",
         (tip["position"],),
     ).fetchall()
     if not rows:
@@ -383,16 +383,16 @@ def mine(index: Index, scope: str = ".", through: str | None = None, *,
 
 def load_cached_outcomes(index: Index, scope: str = ".", through: str | None = None, *,
                          horizon: int = DEFAULT_HORIZON) -> dict | None:
-    """Read pre-mined outcomes from `jepa_outcomes` if present and aligned with `through`."""
+    """Read pre-mined outcomes from `git_advisor_outcomes` if present and aligned with `through`."""
     scope = repo_path(scope)
     tip = index.find(through)
     has_table = index.connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jepa_outcomes'"
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'git_advisor_outcomes'"
     ).fetchone()
     if not has_table:
         return None
     rows = index.connection.execute(
-        "SELECT position, sha, record FROM jepa_outcomes WHERE scope = ? AND horizon = ? AND position <= ? ORDER BY position",
+        "SELECT position, sha, record FROM git_advisor_outcomes WHERE scope = ? AND horizon = ? AND position <= ? ORDER BY position",
         (scope, horizon, tip["position"]),
     ).fetchall()
     expected = tip["position"] + 1
@@ -429,7 +429,7 @@ def load_cached_outcomes(index: Index, scope: str = ".", through: str | None = N
 
 def load_or_mine(index: Index, scope: str = ".", through: str | None = None, *,
                  horizon: int = DEFAULT_HORIZON) -> dict:
-    """Use cached `jepa_outcomes` when exact tip matches (O(1) vs full graph scan), else mine read-only."""
+    """Use cached `git_advisor_outcomes` when exact tip matches (O(1) vs full graph scan), else mine read-only."""
     cached = load_cached_outcomes(index, scope, through, horizon=horizon)
     if cached is not None:
         return cached
@@ -438,14 +438,14 @@ def load_or_mine(index: Index, scope: str = ".", through: str | None = None, *,
 
 def cache_outcomes(database: Path, scope: str = ".", through: str | None = None, *,
                    horizon: int = DEFAULT_HORIZON) -> dict:
-    """Compute and persist mined outcomes into the additive `jepa_outcomes` SQLite table."""
+    """Compute and persist mined outcomes into the additive `git_advisor_outcomes` SQLite table."""
     with closing(sqlite3.connect(database)) as connection:
         connection.executescript(SCHEMA)
         report = mine(Index(connection), scope, through, horizon=horizon)
         with connection:
-            connection.execute("DELETE FROM jepa_outcomes WHERE scope = ? AND horizon = ?", (report["scope"], horizon))
+            connection.execute("DELETE FROM git_advisor_outcomes WHERE scope = ? AND horizon = ?", (report["scope"], horizon))
             connection.executemany(
-                "INSERT INTO jepa_outcomes VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO git_advisor_outcomes VALUES (?, ?, ?, ?, ?)",
                 [(report["scope"], horizon, row["position"], row["sha"],
                   json.dumps(row, separators=(",", ":"), sort_keys=True))
                  for row in report["outcomes"]],

@@ -11,14 +11,14 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..index import Index
-from ..jepa_data import index_identity
-from ..local_model import DEFAULT_PORT, array_schema, chat, object_schema
-from ..placement import repo_path
-from ..snapshots import json_sha256
-from .context_pack import estimate_tokens
-from .structure_audit import _load_repo_sources, optimize_structure
-from .verifier import edits_for_candidate, record_verification, verify_refactor
+from git_advisor.core.index import Index
+from git_advisor.research.jepa_data import index_identity
+from git_advisor.research.local_model import DEFAULT_PORT, array_schema, chat, object_schema
+from git_advisor.research.placement import repo_path
+from git_advisor.core.snapshots import json_sha256
+from git_advisor.advisor.context_pack import estimate_tokens
+from git_advisor.advisor.structure_audit import _load_repo_sources, optimize_structure
+from git_advisor.advisor.verifier import edits_for_candidate, record_verification, verify_refactor
 
 
 SCHEMA = "agent-refactor-loop-v1"

@@ -1,0 +1,98 @@
+import ast
+from collections import defaultdict
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+
+from git_advisor.core.git import FileChange, Repository, TreeEntry, decode, supports_syntax
+from git_advisor.core.graph import Graph
+from git_advisor.extractors.native_cpp import NativeGraph, language as native_language
+from git_advisor.extractors.python_ast import PythonGraph
+from git_advisor.extractors.typescript import contract_path, inspect_typescript, link_typescript
+
+
+EXTRACTOR_VERSION = "architecture-v1.4"
+
+
+def file_lineages(paths: dict[str, TreeEntry], previous: dict[str, str],
+                  changes: list[FileChange], sha: str) -> dict[str, str]:
+    moved = {change.path: previous[change.previous_path] for change in changes
+             if change.status.startswith("R") and change.previous_path in previous}
+    replacements = {change.path for change in changes if change.status.startswith(("A", "C"))}
+    return {
+        path: moved.get(path) or (previous.get(path) if path not in replacements else None) or f"file:{path}@{sha}"
+        for path in paths
+    }
+
+
+
+
+class Extractor:
+    def __init__(self, repo: Repository):
+        self.repo = repo
+        self.native = NativeGraph()
+        self.version = EXTRACTOR_VERSION + self.native.identity
+        self.blobs: dict[str, bytes] = {}
+        self.python: dict[str, ast.Module | SyntaxError] = {}
+        self.typescript_paths: dict[str, str] = {}
+        self.typescript_facts: dict = {}
+
+    def build(self, paths: dict[str, TreeEntry], files: dict[str, str]) -> Graph:
+        syntax_blobs = {entry.oid for path, entry in paths.items() if entry.kind == "file"
+                        and (supports_syntax(path) or (self.native.parsers and native_language(path)))}
+        self.blobs.update(self.repo.blobs(sorted(syntax_blobs - self.blobs.keys())))
+        graph = Graph()
+        syntax = {}
+        native = {}
+        missing_native = []
+        typescript: dict[str, str] = {}
+        for path, entry in sorted(paths.items()):
+            key = files[path]
+            graph.add_node(key, entry.kind, PurePosixPath(path).name, path, 1)
+            directory = PurePosixPath(path).parent
+            child = key
+            while True:
+                directory_path = str(directory)
+                ident = graph.add_node(f"module:{directory_path}", "module", directory.name or ".", directory_path, 1)
+                graph.add_edge(ident, "CONTAINS", child, directory_path, 1, "git-tree")
+                if directory_path == ".":
+                    break
+                directory = directory.parent
+                child = ident
+            if entry.kind != "file":
+                continue
+            oid = entry.oid
+            if native_language(path):
+                if self.native.parsers:
+                    native[path] = self.native.inspect(path, oid, self.blobs[oid])
+                else:
+                    missing_native.append(path)
+                continue
+            if not supports_syntax(path):
+                continue
+            if path.endswith(".py"):
+                if oid not in self.python:
+                    try:
+                        self.python[oid] = ast.parse(self.blobs[oid])
+                    except SyntaxError as error:
+                        self.python[oid] = error
+                tree = self.python[oid]
+                if isinstance(tree, SyntaxError):
+                    graph.diagnostic(path, tree.lineno or 1, "syntax_error", tree.msg)
+                else:
+                    syntax[path] = tree
+            else:
+                typescript[path] = oid
+        PythonGraph(graph, files, syntax).build()
+        if native:
+            self.native.link(graph, files, native)
+        if missing_native:
+            graph.diagnostic(missing_native[0], 1, "native_parser_unavailable",
+                             f"Install requirements-native.txt for syntax analysis of {len(missing_native)} C and C++ files.")
+        if typescript:
+            if typescript != self.typescript_paths:
+                self.typescript_facts = inspect_typescript({path: decode(self.blobs[oid]) for path, oid in typescript.items()})
+                self.typescript_paths = typescript
+            link_typescript(graph, files, self.typescript_facts)
+        return graph

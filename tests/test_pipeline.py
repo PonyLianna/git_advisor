@@ -57,7 +57,7 @@ class FixturePipelineTests(unittest.TestCase):
 
         with closing(sqlite3.connect(":memory:")) as early, TemporaryDirectory() as temp:
             self.connection.backup(early)
-            early.execute("DELETE FROM jepa_snapshots WHERE position >= ?", (successor["position"],))
+            early.execute("DELETE FROM git_advisor_snapshots WHERE position >= ?", (successor["position"],))
             with patch.object(prospective, "datetime", wraps=datetime) as clock:
                 clock.now.return_value = captured
                 forecast = prospective.forecast(Index(early), request, ".", 3, 2)
@@ -366,8 +366,8 @@ class FixturePipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_predictor_round_trip_and_subject_only_scope_controls(self):
-        jepa = learning_module()
-        model = jepa.train(self.index, None, ".", [])
+        model_module = learning_module()
+        model = model_module.train(self.index, None, ".", [])
         stats = model.metadata["evaluation"]
         self.assertEqual((stats["training_samples"], stats["holdout_samples"]), (6, 2))
         self.assertEqual(stats["holdout_from"], self.revisions["main"])
@@ -376,14 +376,14 @@ class FixturePipelineTests(unittest.TestCase):
                                                    "shuffled_actions", "retrieval"})
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "fixture.jepa.npz"
-            jepa.save(model, destination)
-            loaded = jepa.load(destination)
+            model_module.save(model, destination)
+            loaded = model_module.load(destination)
         proposal = Proposal.parse({
             "intent": "Add CRM customer sync", "component_type": "CRM connector",
             "candidates": ["backend/app/services/sync.py::sync_customer", "frontend/src/screen.tsx::CustomerScreen"],
             "dependencies": [{"target": "backend/app/repository.py::save_customer", "relation": "CALLS"}],
         })
-        forecast = jepa.forecast(self.index, None, proposal, loaded)
+        forecast = model_module.forecast(self.index, None, proposal, loaded)
         self.assertTrue(forecast["advisory"])
         left, right = forecast["candidates"]
         self.assertEqual(len(left["predicted_after"]), DIMENSIONS)
@@ -394,7 +394,7 @@ class FixturePipelineTests(unittest.TestCase):
             inferred = {(link["direction"], link["relation"], link["target"]) for link in item["attachments"]}
             self.assertFalse(declared & inferred)
         with self.assertRaisesRegex(ValueError, "earlier than"):
-            jepa.forecast(self.index, self.revisions["move"], proposal, loaded)
+            model_module.forecast(self.index, self.revisions["move"], proposal, loaded)
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_historical_plan_resolves_before_and_labeled_ranking_is_held_out(self):
@@ -409,28 +409,28 @@ class FixturePipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "before-state node"):
             transitions(self.index, None, ".", plans_by_revision(self.index, [invalid]))
 
-        jepa = learning_module()
-        model = jepa.train(self.index, None, ".", [action])
+        model_module = learning_module()
+        model = model_module.train(self.index, None, ".", [action])
         group = {"revision": self.revisions["main"], "acceptable": ["backend/app/routes.py"], "proposal": {
             "intent": "Add a customer sync status endpoint", "component_type": "status route", "kind": "endpoint",
             "candidates": ["backend/app/routes.py", "frontend/src/screen.tsx"],
         }}
-        result = jepa.evaluate_plans(self.index, [group], model)
+        result = model_module.evaluate_plans(self.index, [group], model)
         self.assertEqual(result["labeled_groups"], 1)
         self.assertEqual(set(result["top_1_acceptable"]), {"historical_placement", "forecast_alignment"})
         with self.assertRaisesRegex(ValueError, "holdout period"):
-            jepa.evaluate_plans(self.index, [group | {"revision": self.revisions["connector"]}], model)
+            model_module.evaluate_plans(self.index, [group | {"revision": self.revisions["connector"]}], model)
 
         pinned = group | {"observed": self.revisions["merge"]}
-        observed = jepa.benchmark_plans(self.index, [pinned], [], ".", 1.0)
+        observed = model_module.benchmark_plans(self.index, [pinned], [], ".", 1.0)
         self.assertEqual(observed["trained_through"], self.revisions["main"])
         self.assertEqual(observed["plan_ranking"]["identical_candidate_forecasts"], 1)
         self.assertEqual(observed["plan_ranking"]["cases"][0]["observed"], self.revisions["merge"])
         self.assertIn("architecture_direction", observed["plan_ranking"]["methods"])
         with self.assertRaisesRegex(ValueError, "indexed first-parent successor"):
-            jepa.benchmark_plans(self.index, [pinned | {"observed": self.revisions["main"]}], [], ".", 1.0)
+            model_module.benchmark_plans(self.index, [pinned | {"observed": self.revisions["main"]}], [], ".", 1.0)
         with self.assertRaisesRegex(ValueError, "at or before the first evaluation base"):
-            jepa.benchmark_plans(self.index, [pinned], [action | {"revision": self.revisions["merge"]}], ".", 1.0)
+            model_module.benchmark_plans(self.index, [pinned], [action | {"revision": self.revisions["merge"]}], ".", 1.0)
 
     @unittest.skipUnless(find_spec("numpy"), "requires the optional predictor dependency")
     def test_pca_replays_only_heldout_steps_in_the_observed_basis(self):

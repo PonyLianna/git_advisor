@@ -85,6 +85,7 @@ class ReuseTests(unittest.TestCase):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(Request(viewer.url + "/api/reuse", json.dumps(plan).encode(), headers), timeout=5)
                     self.assertEqual(error.exception.code, 403)
+                    error.exception.close()
                 finally:
                     viewer.shutdown()
                     thread.join()

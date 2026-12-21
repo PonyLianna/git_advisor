@@ -6,14 +6,15 @@ from pathlib import PurePosixPath
 import re
 from typing import Callable
 
-from ..dependency_paths import Hop, adjacency, distances_and_paths
-from ..direction import HALF_LIFE, role
-from ..documents import read as read_documents
-from ..graph import Graph
-from ..index import Index
-from ..placement import repo_path
-from ..project_space import words
-from ..snapshots import CommitEntry, load_commit_history
+from git_advisor.core.census import classify_file
+from git_advisor.core.dependency_paths import Hop, adjacency, distances_and_paths
+from git_advisor.research.direction import HALF_LIFE, role
+from git_advisor.core.documents import read as read_documents
+from git_advisor.core.graph import Graph
+from git_advisor.core.index import Index
+from git_advisor.research.placement import repo_path
+from git_advisor.research.project_space import words
+from git_advisor.core.snapshots import CommitEntry, load_commit_history
 
 
 DEFAULT_POOL_LIMIT = 32
@@ -43,6 +44,9 @@ _EXPLICIT_PATH_RE = re.compile(
 )
 _INLINE_CODE_RE = re.compile(r"`([^`\n]{2,80})`")
 _QUALIFIED_SYM_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{1,40}(?:::[A-Za-z_][A-Za-z0-9_]{1,40})+\b")
+_BARE_IDENTIFIER_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
+_QUERY_FILTER_RE = re.compile(r"""(?:^|\s)(path|name|kind):(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)
+QUERY_FILTER_KEYS = frozenset({"path", "name", "kind"})
 
 # Keep alias for backward compatibility
 HistoricalCommit = CommitEntry
@@ -69,6 +73,38 @@ def sanitize_intent_text(text: str) -> str:
     return cleaned.strip()
 
 
+def parse_query_filters(intent: str) -> tuple[str, dict[str, list[str]]]:
+    """Extract soft `path:`, `name:`, `kind:` filters (quoted values allowed); leave unknown `x:y` as text."""
+    filters: dict[str, list[str]] = {}
+
+    def replace(match: re.Match) -> str:
+        key = match.group(1).lower()
+        if key not in QUERY_FILTER_KEYS:
+            return match.group(0)
+        value = (match.group(2) or match.group(3) or match.group(4) or "").strip()
+        if not value:
+            return match.group(0)
+        filters.setdefault(key, []).append(value.replace("\\", "/"))
+        return " "
+
+    free = _QUERY_FILTER_RE.sub(replace, intent)
+    free = re.sub(r"[ \t]{2,}", " ", free).strip()
+    return free, filters
+
+
+def _looks_like_identifier(token: str) -> bool:
+    return "_" in token or bool(re.search(r"[a-z0-9][A-Z]|[A-Z]{2,}[a-z]", token))
+
+
+def _boost_bare_identifiers(text: str, primary: dict[str, float], weight: float = 2.0) -> None:
+    for match in _BARE_IDENTIFIER_RE.finditer(text):
+        token = match.group(0)
+        if not _looks_like_identifier(token):
+            continue
+        for term in content_tokens(token):
+            primary[term] = max(primary.get(term, 0.0), weight)
+
+
 def weighted_query_terms(text: str) -> tuple[dict[str, float], dict[str, float]]:
     """Split a natural-language intent or bug report into high-signal vs. background prose weights.
 
@@ -87,6 +123,7 @@ def weighted_query_terms(text: str) -> tuple[dict[str, float], dict[str, float]]
             for m in _EXPLICIT_PATH_RE.finditer(cleaned):
                 for t in content_tokens(m.group(1).replace("/", " ").replace("_", " ").replace(".", " ")):
                     primary[t] = max(primary.get(t, 0.0), 2.5)
+            _boost_bare_identifiers(cleaned, primary, 2.0)
             return primary, {}
 
     lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
@@ -114,6 +151,9 @@ def weighted_query_terms(text: str) -> tuple[dict[str, float], dict[str, float]]
     for m in _INLINE_CODE_RE.finditer(without_fences):
         for t in content_tokens(m.group(1).replace("/", " ").replace("_", " ").replace(".", " ")):
             primary[t] = max(primary.get(t, 0.0), 2.0)
+
+    # 4b. Bare code identifiers in prose (HybridImpactRanker, pack_llm_context, MAX_COCHANGE_FILES)
+    _boost_bare_identifiers(cleaned, primary, 2.0)
 
     # 5. Remaining cleaned prose body tokens (lower weight; pruned to top-IDF in BM25Index.score)
     body: dict[str, float] = {}
@@ -360,6 +400,29 @@ def shared_prefix_ratio(left: str, right: str) -> float:
     return common / max(len(a), len(b), 1)
 
 
+def _matches_query_filters(path: str, filters: dict[str, list[str]],
+                           symbols: dict[str, list[str]]) -> bool:
+    folded_path = path.casefold()
+    name = PurePosixPath(path).name.casefold()
+    suffix = PurePosixPath(path).suffix.lstrip(".").casefold()
+    path_role = role(PurePosixPath(path))
+    path_symbols = [item.casefold() for item in symbols.get(path, ())]
+    for key, values in filters.items():
+        for value in values:
+            needle = value.casefold().lstrip("./")
+            if not needle:
+                continue
+            if key == "path":
+                matched = needle in folded_path
+            elif key == "name":
+                matched = needle == name or needle in name or any(needle in sym for sym in path_symbols)
+            else:
+                matched = needle in {path_role, suffix, f".{suffix}"}
+            if not matched:
+                return False
+    return True
+
+
 def _witness_trail(path: str, predecessors: dict[str, tuple[str, Hop]]) -> list[dict]:
     trail = []
     cursor = path
@@ -387,14 +450,19 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
             "candidates": [], "history_precedents": [], "tracked_files": 0,
         }
 
+    query_text, filters = parse_query_filters(intent)
     tokens, symbols = file_corpus(graph, tracked, documents)
     bm25 = BM25Index(tokens)
-    raw_lexical = bm25.score(intent)
-    lexical = _blend_dense_scores(intent, sorted(tracked), tokens, raw_lexical, embedder)
+    raw_lexical = bm25.score(query_text)
+    lexical = _blend_dense_scores(query_text, sorted(tracked), tokens, raw_lexical, embedder)
     top_lex = max(lexical.values(), default=0.0)
     lex_norm = {path: (val / top_lex) for path, val in lexical.items()} if top_lex > 0 else {}
+    generated = {path for path in tracked if classify_file(path).role == "generated"}
+    if generated:
+        lex_norm = {path: val * (0.35 if path in generated else 1.0) for path, val in lex_norm.items()}
 
-    hist_scores, precedents = history.intent_file_scores(intent, tracked) if history is not None else ({}, [])
+    hist_scores, precedents = history.intent_file_scores(query_text, tracked) if history is not None else ({}, [])
+    anchor_hist = {path: val * (0.35 if path in generated else 1.0) for path, val in hist_scores.items()}
     links = adjacency(graph, tracked)
     in_degree: Counter[str] = Counter()
     out_degree: Counter[str] = Counter()
@@ -408,20 +476,20 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
     else:
         ranked_anchors = sorted(
             tracked,
-            key=lambda p: (-(0.65 * lex_norm.get(p, 0.0) + 0.35 * hist_scores.get(p, 0.0)),
+            key=lambda p: (-(0.65 * lex_norm.get(p, 0.0) + 0.35 * anchor_hist.get(p, 0.0)),
                            -(in_degree[p] + out_degree[p]), p),
         )
-        matched = [p for p in ranked_anchors if lex_norm.get(p, 0.0) > 0 or hist_scores.get(p, 0.0) > 0]
+        matched = [p for p in ranked_anchors if lex_norm.get(p, 0.0) > 0 or anchor_hist.get(p, 0.0) > 0]
         chosen_anchors = tuple((matched or ranked_anchors)[:anchor_limit])
 
-    c_terms = set(content_tokens(intent))
+    c_terms = set(content_tokens(query_text))
     anchor_union = set().union(*(tokens[p] for p in chosen_anchors)) if chosen_anchors else set()
     best_overlap = max((len(c_terms & set(tokens[p])) for p in chosen_anchors), default=0)
     union_overlap = len(c_terms & anchor_union)
     union_cov = (union_overlap / len(c_terms)) if c_terms else 0.0
     if best_overlap >= 2 or (union_overlap >= 2 and union_cov >= 0.3) or (best_overlap >= 1 and union_cov >= 0.5):
         confidence = "high"
-    elif union_overlap >= 1 or max((hist_scores.get(p, 0.0) for p in chosen_anchors), default=0.0) > 0.0:
+    elif union_overlap >= 1 or max((anchor_hist.get(p, 0.0) for p in chosen_anchors), default=0.0) > 0.0:
         confidence = "low"
     else:
         confidence = "none"
@@ -454,22 +522,32 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
     nominate((p for p, d in sorted(dep_dist.items(), key=lambda kv: (kv[1], kv[0])) if d > 0), "dependency_path", 10)
     nominate((p for p, d in sorted(undir_dist.items(), key=lambda kv: (kv[1], kv[0])) if d > 0), "graph_path", 10)
     nominate(sorted(p for p in tracked if str(PurePosixPath(p).parent) in anchor_parents and p not in anchor_set), "sibling", 8)
+    if filters and not query_text.strip():
+        nominate(sorted(tracked), "filter", len(tracked))
 
     hist_order = {p: idx for idx, (p, _) in enumerate(sorted(hist_scores.items(), key=lambda kv: (-kv[1], kv[0])))}
     cochange_order = {p: idx for idx, (p, _) in enumerate(sorted(cochange.items(), key=lambda kv: (-kv[1], kv[0])))}
 
-    selected_paths = sorted(
+    ordered_paths = sorted(
         sources_by_path,
         key=lambda p: (
             -(p in anchor_set),
-            -(lex_norm.get(p, 0.0) + hist_scores.get(p, 0.0) + cochange.get(p, 0.0)
+            -(lex_norm.get(p, 0.0) + anchor_hist.get(p, 0.0) + cochange.get(p, 0.0)
               + (1.0 / (1 + undir_dist[p]) if p in undir_dist else 0.0)),
             -len(sources_by_path[p]),
             p,
         ),
-    )[:pool_limit]
+    )
+    filter_state = None
+    if filters:
+        matched_paths = [p for p in ordered_paths if _matches_query_filters(p, filters, symbols)]
+        applied = bool(matched_paths)
+        if applied:
+            ordered_paths = matched_paths
+        filter_state = {"filters": filters, "applied": applied, "fallback": not applied}
+    selected_paths = ordered_paths[:pool_limit]
 
-    query_terms = set(words(intent))
+    query_terms = set(words(query_text))
     candidates = []
     for path in selected_paths:
         best_witness = (
@@ -509,7 +587,7 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
         "matched_symbols": [name for name in symbols.get(path, []) if set(words(name)) & query_terms][:5],
     } for path in chosen_anchors]
 
-    return {
+    result = {
         "anchors": anchor_details,
         "inferred_anchors": inferred,
         "grounding_confidence": confidence,
@@ -517,6 +595,9 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
         "history_precedents": precedents,
         "tracked_files": len(tracked),
     }
+    if filter_state is not None:
+        result["query_filters"] = filter_state
+    return result
 
 
 def rollup_hierarchy(ranked_candidates: list[dict], *, outside_probability: float = 0.0) -> list[dict]:

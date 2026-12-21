@@ -33,3 +33,34 @@ class PythonImportResolutionTests(unittest.TestCase):
         })
         self.assertIn(("parse", "CALLS", "loads"), relationships)
 
+    def test_class_inheritance_emits_inherits_edge(self):
+        relationships = links({
+            "mod.py": "class Base:\n    pass\n\nclass Child(Base):\n    pass\n",
+        })
+        self.assertIn(("Child", "INHERITS", "Base"), relationships)
+
+    def test_non_call_value_reference_emits_references_edge(self):
+        relationships = links({
+            "mod.py": (
+                "def handler(value):\n    return value\n\n"
+                "def setup(cb):\n    table = {'save': handler}\n    return table\n\n"
+                "def wire():\n    register(handler)\n"
+            ),
+        })
+        self.assertIn(("setup", "REFERENCES", "handler"), relationships)
+        self.assertIn(("wire", "REFERENCES", "handler"), relationships)
+
+    def test_cross_file_inheritance_and_no_duplicate_reference_for_call(self):
+        inheritance = links({
+            "pkg/base.py": "class Base:\n    pass\n",
+            "pkg/child.py": "from pkg.base import Base\n\nclass Child(Base):\n    pass\n",
+        })
+        self.assertIn(("Child", "INHERITS", "Base"), inheritance)
+
+        calls = links({
+            "pkg/tool.py": "def helper():\n    return 1\n",
+            "pkg/use.py": "from pkg.tool import helper\n\ndef caller():\n    return helper()\n",
+        })
+        self.assertIn(("caller", "CALLS", "helper"), calls)
+        self.assertNotIn(("caller", "REFERENCES", "helper"), calls)
+

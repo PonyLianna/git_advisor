@@ -3,7 +3,7 @@
 import json
 from math import ceil
 
-from ..snapshots import canonical_bytes
+from git_advisor.core.snapshots import canonical_bytes
 
 
 SCHEMA = "llm-advisory-context-v1"
@@ -18,7 +18,8 @@ def estimate_tokens(text: str | bytes) -> int:
     return max(1, ceil(len(text) / 4.0))
 
 
-def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 3) -> dict:
+def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 3,
+                     freshness: dict | None = None) -> dict:
     """Distill a full `advisory-packet-v1` into a compact, zero-noise LLM tool payload."""
     files = []
     for item in packet.get("impact", {}).get("files", [])[:max_files]:
@@ -77,8 +78,19 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
         },
     }
     diags = packet.get("coverage", {}).get("diagnostics", [])
-    if diags:
-        compact["coverage_warnings"] = [f"{d['kind']}@{d['path']}" for d in diags[:4]]
+    warnings = [f"{d['kind']}@{d['path']}" for d in diags[:4]]
+    dynamic = packet.get("coverage", {}).get("dynamic_boundaries", [])
+    for item in dynamic[:4]:
+        warnings.append(f"dynamic:{item['kind']}@{item['path']}:{item['line']}(key={item['key']!r})")
+    if warnings:
+        compact["coverage_warnings"] = warnings[:8]
+    if freshness and (freshness.get("commits_behind", 0) > 0 or freshness.get("diverged")
+                      or freshness.get("stale_focus_files") or freshness.get("worktree_mismatch")):
+        compact["freshness"] = {key: value for key, value in freshness.items() if key != "status" and value}
+    if packet.get("snippets"):
+        compact["snippets"] = packet["snippets"]
+    if packet.get("envelope", {}).get("confidence_tier"):
+        compact["confidence_tier"] = packet["envelope"]["confidence_tier"]
 
     raw_bytes = canonical_bytes(compact)
     full_bytes = canonical_bytes(packet)
@@ -110,4 +122,11 @@ def render_prompt_text(compact_context: dict) -> str:
             lines.append(f"  - `{p['sha']}` ({p['file']}, {','.join(p['reasons'])}): {p['subject']}")
     if compact_context.get("coverage_warnings"):
         lines.append(f"- Coverage gaps: {', '.join(compact_context['coverage_warnings'])}")
+    if compact_context.get("freshness"):
+        lines.append(f"- Index freshness: {json.dumps(compact_context['freshness'], separators=(',', ':'))}")
+    if compact_context.get("snippets"):
+        lines.append("- Snippets:")
+        for snippet in compact_context["snippets"]:
+            lines.append(f"  {snippet['path']}")
+            lines.extend(f"    {line}" for line in snippet["text"].splitlines())
     return "\n".join(lines)

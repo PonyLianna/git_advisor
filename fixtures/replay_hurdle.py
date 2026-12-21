@@ -25,7 +25,7 @@ def forecasts(root: Path) -> tuple[dict, dict]:
             if str(training["cutoff"]) != data["train_through"]:
                 raise ValueError(f"Training cutoff differs from the manifest for {repository}.")
             commits = {sha: (position, json.loads(record)) for sha, position, record in connection.execute(
-                "SELECT sha, position, commit_record FROM jepa_snapshots")}
+                "SELECT sha, position, commit_record FROM git_advisor_snapshots")}
             revisions = training["revisions"].tolist()
             cutoff = commits[data["train_through"]][0]
             positions = [commits[sha][0] for sha in revisions]

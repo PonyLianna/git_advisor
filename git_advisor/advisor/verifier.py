@@ -3,7 +3,7 @@
 Materializes a clean read-only archive of the indexed Git revision into a temporary directory
 (never mutating the source repository), runs baseline tests + graph extraction, applies proposed
 edits, re-runs tests + graph extraction, issues a deterministic certification verdict, and
-optionally records the verified outcome into an additive SQLite `jepa_verifications` table.
+optionally records the verified outcome into an additive SQLite `git_advisor_verifications` table.
 """
 
 import ast
@@ -17,23 +17,24 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+import textwrap
 from tempfile import TemporaryDirectory
 import time
 
-from ..git import Repository
-from ..graph import Graph
-from ..index import Index
-from ..jepa_data import index_identity
-from ..placement import repo_path
-from ..python_graph import PythonGraph
-from ..snapshots import json_sha256
-from .structure_audit import detect_cycles, optimize_structure
-from .test_selector import select_tests
+from git_advisor.core.git import Repository
+from git_advisor.core.graph import Graph
+from git_advisor.core.index import Index
+from git_advisor.research.jepa_data import index_identity
+from git_advisor.research.placement import repo_path
+from git_advisor.extractors.python_ast import PythonGraph
+from git_advisor.core.snapshots import json_sha256
+from git_advisor.advisor.structure_audit import detect_cycles, optimize_structure
+from git_advisor.advisor.test_selector import select_tests
 
 
 SCHEMA = "refactor-verification-v1"
 VERIFICATION_TABLE_SCHEMA = """
-CREATE TABLE IF NOT EXISTS jepa_verifications (
+CREATE TABLE IF NOT EXISTS git_advisor_verifications (
     verification_id TEXT PRIMARY KEY,
     base_sha TEXT NOT NULL,
     scope TEXT NOT NULL,
@@ -58,6 +59,28 @@ def _safe_relpath(worktree: Path, rel: str) -> Path:
     except ValueError as exc:
         raise ValueError(f"Edit path escapes isolated worktree: {rel!r}") from exc
     return target
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    temp = path.with_name(path.name + ".git-advisor.tmp")
+    try:
+        temp.write_text(text, encoding="utf-8")
+        temp.replace(path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+def _symbol_edit_text(edit: dict) -> str:
+    for key in ("body", "content", "text", "code"):
+        if isinstance(edit.get(key), str):
+            return edit[key]
+    raise ValueError(f"Edit op {edit.get('op')!r} requires a string body/content field.")
+
+
+def _indent_block(text: str, prefix: str) -> list[str]:
+    dedented = textwrap.dedent(text).strip("\n")
+    return [prefix + line if line.strip() else "" for line in dedented.splitlines()]
 
 
 def _resolve_repo(index: Index, explicit_repo: Path | None = None) -> Repository:
@@ -186,8 +209,47 @@ def apply_edits(worktree: Path, edits: list[dict]) -> list[dict]:
                 raise ValueError(f"File not found for delete_file: {rel}")
             target.unlink()
             applied.append({"op": op, "path": rel})
+        elif op in {"replace_symbol_body", "insert_after_symbol"}:
+            rel = str(edit["path"])
+            name = str(edit.get("name") or edit.get("symbol") or "")
+            target = _safe_relpath(worktree, rel)
+            if not target.is_file():
+                raise ValueError(f"File not found for {op}: {rel}")
+            text = target.read_text(encoding="utf-8")
+            tree = ast.parse(text)
+            node = _find_ast_function(tree, name) if op == "replace_symbol_body" else _find_ast_function(tree, name)
+            if node is None:
+                raise ValueError(f"Symbol {name!r} not found in {rel}")
+            lines = text.splitlines(keepends=True)
+            body_text = _symbol_edit_text(edit)
+            def_indent = " " * (node.col_offset or 0)
+            if op == "replace_symbol_body":
+                first_body = node.body[0] if node.body else None
+                if first_body is None or first_body.lineno == node.lineno:
+                    raise ValueError(f"Cannot replace inline single-line body of {name!r} in {rel}")
+                body_indent = " " * (first_body.col_offset or (len(def_indent) + 4))
+                new_lines = _indent_block(body_text, body_indent)
+                start = first_body.lineno - 1
+                end = node.end_lineno or first_body.lineno
+                updated = lines[:start] + [line + "\n" for line in new_lines] + lines[end:]
+                applied.append({"op": op, "path": rel, "name": name,
+                                "start_line": first_body.lineno, "end_line": end,
+                                "body_lines": len(new_lines)})
+            else:
+                end = node.end_lineno or node.lineno
+                new_lines = _indent_block(body_text, def_indent)
+                block = ["\n"] + [line + "\n" for line in new_lines]
+                updated = lines[:end] + block + lines[end:]
+                applied.append({"op": op, "path": rel, "name": name,
+                                "after_line": end, "inserted_lines": len(new_lines)})
+            updated_text = "".join(updated)
+            try:
+                ast.parse(updated_text)
+            except SyntaxError as exc:
+                raise ValueError(f"{op} would introduce a syntax error in {rel}:{exc.lineno}: {exc.msg}") from exc
+            _write_text_atomic(target, updated_text)
         else:
-            raise ValueError(f"Unsupported edit op {op!r}; expected delete_function, replace, write, move, or delete_file.")
+            raise ValueError(f"Unsupported edit op {op!r}; expected delete_function, replace, write, move, delete_file, replace_symbol_body, or insert_after_symbol.")
     return applied
 
 
@@ -210,7 +272,7 @@ def edits_for_candidate(candidate: dict) -> list[dict]:
 
 
 def extract_worktree_graph(worktree: Path, scope: str = ".",
-                           ignore_paths: frozenset[str] = frozenset()) -> dict:
+                           ignore_paths: frozenset[str] = frozenset(), *, with_graph: bool = False):
     """Extract live Python dependency graph & structural metrics directly from `worktree`."""
     scope_norm = repo_path(scope)
     root = worktree if scope_norm == "." else worktree / scope_norm
@@ -245,7 +307,7 @@ def extract_worktree_graph(worktree: Path, scope: str = ".",
     lazy_sccs = [c for c in all_cycles if c["severity"] != "high"]
     max_scc = max((c["cycle_size"] for c in all_cycles), default=1)
 
-    return {
+    metrics = {
         "files": len(files),
         "loc": total_loc,
         "nodes": len(graph.nodes),
@@ -257,6 +319,7 @@ def extract_worktree_graph(worktree: Path, scope: str = ".",
         "max_scc_size": max_scc,
         "syntax_errors": syntax_errors,
     }
+    return (metrics, graph) if with_graph else metrics
 
 
 def _default_test_cmd(worktree: Path) -> list[str]:
@@ -284,7 +347,7 @@ def run_test_suite(worktree: Path, test_cmd: list[str] | None = None, *,
     if existing_pp:
         py_paths.append(existing_pp)
 
-    with TemporaryDirectory(prefix="jepa_verify_tmp_") as tmp_dir:
+    with TemporaryDirectory(prefix="git-advisor-verify-tmp-") as tmp_dir:
         env = os.environ.copy()
         env["PYTHONPATH"] = os.pathsep.join(py_paths)
         env["TMP"] = tmp_dir
@@ -332,13 +395,13 @@ def run_test_suite(worktree: Path, test_cmd: list[str] | None = None, *,
 
 
 def record_verification(database: Path, report: dict) -> str:
-    """Persist a signed verification report into the additive `jepa_verifications` SQLite table."""
+    """Persist a signed verification report into the additive `git_advisor_verifications` SQLite table."""
     vid = str(report["packet_sha256"])[:16]
     with closing(sqlite3.connect(database, timeout=10.0)) as connection:
         connection.executescript(VERIFICATION_TABLE_SCHEMA)
         with connection:
             connection.execute(
-                "INSERT OR REPLACE INTO jepa_verifications "
+                "INSERT OR REPLACE INTO git_advisor_verifications "
                 "(verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -356,22 +419,22 @@ def record_verification(database: Path, report: dict) -> str:
 
 
 def load_verifications(index: Index, *, base_sha: str | None = None, limit: int = 25) -> list[dict]:
-    """Read past verification outcomes from `jepa_verifications` (returns `[]` if table does not exist)."""
+    """Read past verification outcomes from `git_advisor_verifications` (returns `[]` if table does not exist)."""
     exists = index.connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jepa_verifications'"
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'git_advisor_verifications'"
     ).fetchone()
     if not exists:
         return []
     if base_sha is not None:
         rows = index.connection.execute(
             "SELECT verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record "
-            "FROM jepa_verifications WHERE base_sha = ? ORDER BY recorded_at DESC LIMIT ?",
+            "FROM git_advisor_verifications WHERE base_sha = ? ORDER BY recorded_at DESC LIMIT ?",
             (base_sha, limit),
         ).fetchall()
     else:
         rows = index.connection.execute(
             "SELECT verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record "
-            "FROM jepa_verifications ORDER BY recorded_at DESC LIMIT ?",
+            "FROM git_advisor_verifications ORDER BY recorded_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
     out = []
@@ -399,7 +462,8 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
                     timeout: int = 120, repo_path_override: Path | None = None,
                     extra_pythonpath: tuple[str, ...] = (),
                     setup_files: dict[str, str] | None = None,
-                    record_db: Path | None = None) -> dict:
+                    record_db: Path | None = None,
+                    strict_api: bool = False) -> dict:
     """Verify a structural refactoring candidate inside a clean isolated checkout.
 
     Either supply `candidate_id` (matching an `optimize-structure` candidate, auto-generating edits
@@ -451,7 +515,7 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
                 touched_symbols.append(str(ed["name"]))
 
     test_selection_info: dict | None = None
-    with TemporaryDirectory(prefix="jepa_worktree_") as tmp_root:
+    with TemporaryDirectory(prefix="git-advisor-worktree-") as tmp_root:
         worktree = Path(tmp_root) / "repo"
         _materialize_worktree(repo, base_sha, worktree, setup_files=setup_files)
 
@@ -478,13 +542,16 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
             if sel["selected_count"] > 0:
                 effective_test_cmd = sel["recommended_command"]
 
-        before_graph = extract_worktree_graph(worktree, scope=scope, ignore_paths=ignore_paths)
+        before_graph, before_object = extract_worktree_graph(worktree, scope=scope, ignore_paths=ignore_paths,
+                                                               with_graph=True)
         baseline_tests = run_test_suite(worktree, test_cmd=effective_test_cmd, timeout=timeout, extra_pythonpath=extra_pythonpath)
 
         edit_error: str | None = None
         applied: list[dict] = []
         after_graph: dict | None = None
+        after_object = None
         candidate_tests: dict | None = None
+        breaking_issues: list[dict] = []
 
         try:
             applied = apply_edits(worktree, edits)
@@ -492,8 +559,23 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
             edit_error = str(exc)
 
         if edit_error is None:
-            after_graph = extract_worktree_graph(worktree, scope=scope, ignore_paths=ignore_paths)
+            after_graph, after_object = extract_worktree_graph(worktree, scope=scope, ignore_paths=ignore_paths,
+                                                                 with_graph=True)
             if not after_graph["syntax_errors"]:
+                from git_advisor.advisor.breaking import detect_breaking_api
+                from git_advisor.advisor.freshness import read_sources
+
+                changed_paths = sorted({path for path in touched_files
+                                        if path.endswith((".py", ".pyi")) and (worktree / path).is_file()})
+                before_sources = read_sources(index, base_sha, changed_paths) if changed_paths else {}
+                after_sources = {}
+                for path in changed_paths:
+                    try:
+                        after_sources[path] = (worktree / path).read_text(encoding="utf-8")
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                breaking_issues = detect_breaking_api(before_object, after_object,
+                                                      before_sources=before_sources, after_sources=after_sources)
                 candidate_tests = run_test_suite(worktree, test_cmd=effective_test_cmd, timeout=timeout, extra_pythonpath=extra_pythonpath)
 
     # Compute exact structural graph delta
@@ -521,6 +603,10 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
     elif candidate_tests is None or not candidate_tests["passed"]:
         verdict = "REJECTED_TESTS_FAILED"
         reason = f"Candidate broke test suite ({candidate_tests['summary'] if candidate_tests else 'not run'})"
+    elif breaking_issues and strict_api:
+        verdict = "REJECTED_BREAKING_API"
+        reason = (f"Tests passed, but candidate breaks public API: "
+                  + ", ".join(f"{issue['kind']} {issue['symbol']}" for issue in breaking_issues[:5]))
     elif new_import_cycles > 0:
         verdict = "REJECTED_NEW_CYCLE"
         reason = f"Tests passed, but candidate introduced {new_import_cycles} new hard import cycle(s)."
@@ -552,6 +638,8 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         "test_selection": test_selection_info,
         "baseline_tests": baseline_tests,
         "candidate_tests": candidate_tests,
+        "breaking_api": __import__("git_advisor.advisor.breaking", fromlist=["breaking_summary"]).breaking_summary(breaking_issues),
+        "strict_api": strict_api,
     }
     signed = payload | {"packet_sha256": json_sha256(payload)}
     if record_db is not None:

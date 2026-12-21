@@ -3,24 +3,80 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+from pathlib import Path
+import re
 
 import numpy as np
 
-from ..documents import read as read_documents
-from ..index import Index
-from ..jepa_data import index_identity
-from ..placement import repo_path, required_text
-from ..snapshots import json_sha256, load_commit_history, scoped_paths
-from .calibration import abstention_status, fit_log_cqr_hurdle
-from .context_pack import pack_llm_context
-from .grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
-from .impact_ranker import HybridImpactRanker, feature_matrix
-from .outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, load_or_mine
-from .risk_model import RISK_FEATURE_NAMES, extract_risk_features, shift_aware_risk
+from git_advisor.core.documents import read as read_documents
+from git_advisor.core.index import Index
+from git_advisor.research.jepa_data import index_identity
+from git_advisor.research.placement import repo_path, required_text
+from git_advisor.core.snapshots import json_sha256, load_commit_history, scoped_paths
+from git_advisor.advisor.calibration import abstention_status, fit_log_cqr_hurdle
+from git_advisor.advisor.budget import BudgetUnit, fit_units, sanitize_secrets
+from git_advisor.advisor.context_pack import pack_llm_context
+from git_advisor.advisor.dynamic_boundaries import scan_dynamic_boundaries
+from git_advisor.advisor.envelope import build_envelope
+from git_advisor.advisor.freshness import check_index_freshness, read_sources
+from git_advisor.advisor.grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
+from git_advisor.advisor.impact_ranker import HybridImpactRanker, feature_matrix
+from git_advisor.advisor.outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, load_or_mine
+from git_advisor.advisor.risk_model import RISK_FEATURE_NAMES, extract_risk_features, shift_aware_risk
 
 
 SCHEMA = "advisory-packet-v1"
 MAX_RANKER_HISTORY = 60
+SNIPPET_MAX_CHARS = 18000
+SNIPPET_MAX_TOKENS = 2000
+
+
+def _build_snippets(index: Index, sha: str, ranked_files: list[dict], tracked_files: int,
+                    *, intent: str = "", top_k: int = 5,
+                    max_tokens: int = SNIPPET_MAX_TOKENS) -> tuple[list[dict], dict | None]:
+    """Optional numbered snippets around matched symbols, fitted through budget.py (<=2000 tokens)."""
+    paths = [row["path"] for row in ranked_files[:5]]
+    if not paths:
+        return [], None
+    sources = read_sources(index, sha, paths)
+    units: list[BudgetUnit] = []
+    for row in ranked_files[:5]:
+        text = sources.get(row["path"])
+        if text is None:
+            continue
+        lines = text.splitlines()
+        centers: list[int] = []
+        for symbol in (row.get("matched_symbols") or [])[:3]:
+            pattern = re.compile(rf"\b{re.escape(symbol)}\b")
+            for number, line in enumerate(lines, 1):
+                if pattern.search(line):
+                    centers.append(number)
+                    break
+        if not centers:
+            centers = [1]
+        used_lines: set[int] = set()
+        parts: list[tuple[int, str]] = []
+        for center in centers:
+            for number in range(max(1, center - 6), min(len(lines), center + 10) + 1):
+                if number in used_lines:
+                    continue
+                used_lines.add(number)
+                parts.append((number, f"{number}\t{lines[number - 1]}"))
+        if not parts:
+            continue
+        parts.sort()
+        full = sanitize_secrets("\n".join(entry for _, entry in parts))
+        skeleton_line = parts[0][1].split("\t", 1)[-1]
+        skeleton = sanitize_secrets(f"{row['path']}:{parts[0][0]}\t{skeleton_line}")
+        units.append(BudgetUnit(id=row["path"], full=full, skeleton=skeleton, group=row["path"]))
+    if not units:
+        return [], None
+    next_call = {"tool": "git_advisor_advise",
+                 "arguments": {"intent": intent, "include_snippets": True, "top_k": top_k}}
+    fitted = fit_units(units, max_tokens, next_call=next_call)
+    snippets = [{"path": item["id"], "text": item["text"]}
+                for item in fitted["items"] if item["level"] != "dropped" and item["text"]]
+    return snippets, fitted["truncation"]
 
 
 def _fit_local_ranker(index: Index, base_position: int, scope: str, mined: dict,
@@ -30,7 +86,7 @@ def _fit_local_ranker(index: Index, base_position: int, scope: str, mined: dict,
         return HybridImpactRanker.default()
     start_pos = max(1, base_position - max_history + 1)
     rows = index.connection.execute(
-        "SELECT position, sha, commit_record, changes, graph FROM jepa_snapshots "
+        "SELECT position, sha, commit_record, changes, graph FROM git_advisor_snapshots "
         "WHERE position BETWEEN ? AND ? ORDER BY position",
         (start_pos - 1, base_position),
     ).fetchall()
@@ -143,6 +199,7 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
            top_k: int = 5, pool_limit: int = DEFAULT_POOL_LIMIT,
            horizon: int = DEFAULT_HORIZON, anchors: tuple[str, ...] = (),
            train_ranker: bool = True, include_llm_context: bool = False,
+           include_snippets: bool = False, max_tokens: int = SNIPPET_MAX_TOKENS,
            embedder: DenseEmbedder | None = None,
            ollama_model: str | None = None, ollama_port: int = 11434,
            ollama_timeout: int = 120) -> dict:
@@ -150,6 +207,8 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     intent = required_text(intent, "a natural-language change description")
     if type(top_k) is not int or not 1 <= top_k <= 20:
         raise ValueError("Choose top_k between 1 and 20.")
+    if type(max_tokens) is not int or not 100 <= max_tokens <= 18000:
+        raise ValueError("max_tokens must be an integer between 100 and 18000.")
     scope = repo_path(scope)
     base = index.find(revision)
     graph = index.graph(base, scope)
@@ -178,6 +237,10 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     ]
     risk_vec = extract_risk_features(intent, grounded, ranked_files, risk_report, parser_gaps=len(relevant_diagnostics))
     problem_risk = _problem_risk_summary(ranked_files, risk_report, risk_vec)
+    dynamic_warnings = scan_dynamic_boundaries(
+        index, graph, base["sha"], [row["path"] for row in ranked_files],
+        low_confidence=grounded["grounding_confidence"] in {"low", "none"},
+    )
     confidence_gate = abstention_status(
         blast_radius, grounded["grounding_confidence"],
         parser_gaps=len(relevant_diagnostics), median_mover_size=median_mover,
@@ -188,8 +251,8 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     if ollama_model:
         anchor_paths = [row["path"] for row in grounded["anchors"][:4]]
         if anchor_paths:
-            from ..local_model import draft
-            from ..planning import compare
+            from git_advisor.research.local_model import draft
+            from git_advisor.research.planning import compare
 
             draft_request = {
                 "base_sha": base["sha"], "scope": scope, "anchor_paths": anchor_paths,
@@ -232,8 +295,26 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
             "diagnostics": relevant_diagnostics[:10],
         },
     }
+    if dynamic_warnings:
+        payload["coverage"]["dynamic_boundaries"] = dynamic_warnings
+    snippets_truncation = None
+    if include_snippets:
+        snippets, snippets_truncation = _build_snippets(
+            index, base["sha"], ranked_files, grounded.get("tracked_files", 0), intent=intent, top_k=top_k,
+            max_tokens=max_tokens,
+        )
+        payload["snippets"] = snippets
+    freshness = check_index_freshness(index, focus_paths, cwd=Path.cwd())
+    payload["envelope"] = build_envelope(
+        confidence_gate=confidence_gate,
+        grounding_confidence=grounded["grounding_confidence"],
+        problem_risk=problem_risk,
+        coverage_gaps=len(relevant_diagnostics) + len(dynamic_warnings),
+        freshness=freshness,
+        truncation=snippets_truncation,
+    )
     if llm_plans is not None:
         payload["llm_plans"] = llm_plans
     if include_llm_context:
-        payload["llm_context"] = pack_llm_context(payload)
+        payload["llm_context"] = pack_llm_context(payload, freshness=freshness)
     return payload | {"packet_sha256": json_sha256(payload)}

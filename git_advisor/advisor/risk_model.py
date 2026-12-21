@@ -2,17 +2,18 @@
 
 from dataclasses import dataclass
 from math import exp, log1p
+from pathlib import Path
 from statistics import mean, median
 
 import numpy as np
 
-from ..direction import action_tag
-from ..index import Index
-from ..placement import repo_path
-from ..snapshots import load_commit_history
-from .grounding import CoChangeHistory, build_candidate_pool
-from .impact_ranker import HybridImpactRanker, _fit_logistic_irls, _weighted_log_loss, sigmoid
-from .outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, mine
+from git_advisor.research.direction import action_tag
+from git_advisor.core.index import Index
+from git_advisor.research.placement import repo_path
+from git_advisor.core.snapshots import load_commit_history
+from git_advisor.advisor.grounding import CoChangeHistory, build_candidate_pool
+from git_advisor.advisor.impact_ranker import HybridImpactRanker, _fit_logistic_irls, _weighted_log_loss, sigmoid
+from git_advisor.advisor.outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, mine
 
 
 VERSION = "commit-risk-v2"
@@ -282,7 +283,7 @@ def benchmark_outcomes(index: Index, scope: str = ".", *, through: str | None = 
 
     tip = index.find(through)
     snap_rows = index.connection.execute(
-        "SELECT position, sha, commit_record, changes, graph FROM jepa_snapshots "
+        "SELECT position, sha, commit_record, changes, graph FROM git_advisor_snapshots "
         "WHERE position <= ? ORDER BY position",
         (tip["position"],),
     ).fetchall()
@@ -345,4 +346,104 @@ def benchmark_outcomes(index: Index, scope: str = ".", *, through: str | None = 
             "shift_aware_blend": evaluate_predictions(y_test, test_blend),
             "learned_risk_model": evaluate_predictions(y_test, learned_probs),
         },
+    }
+
+
+STRUCTURAL_AXES_SCHEMA = "structural-risk-axes-v1"
+SUPPORTED_AST_SUFFIXES = (".py", ".pyi")
+
+
+def _bounded_structural_walk(graph, frontier: set[str], outgoing: bool, *, max_hops: int,
+                             node_limit: int, reverse_allowed: bool = False):
+    """BFS over non-CONTAINS edges with explicit max-hops / node-limit truncation accounting."""
+    adjacency: dict[str, list[str]] = {}
+    for edge in graph.edges.values():
+        if edge.relation == "CONTAINS":
+            continue
+        if edge.source not in graph.nodes or edge.target not in graph.nodes:
+            continue
+        if outgoing:
+            adjacency.setdefault(edge.source, []).append(edge.target)
+        else:
+            adjacency.setdefault(edge.target, []).append(edge.source)
+    visited: set[str] = set(frontier)
+    frontier_now = set(frontier)
+    reason: str | None = None
+    depth = 0
+    while frontier_now and depth < max_hops:
+        next_frontier: set[str] = set()
+        for key in sorted(frontier_now):
+            for other in sorted(adjacency.get(key, ())):
+                if other not in visited:
+                    next_frontier.add(other)
+        depth += 1
+        if len(visited) + len(next_frontier) > node_limit:
+            reason = "node_limit"
+            next_frontier = {key for key in sorted(next_frontier)[: max(0, node_limit - len(visited))]}
+            visited.update(next_frontier)
+            break
+        visited.update(next_frontier)
+        frontier_now = next_frontier
+    if reason is None and frontier_now and depth >= max_hops:
+        reason = "max_hops"
+    return visited, depth, reason
+
+
+def structural_risk_axes(index: Index, changed_files: tuple[str, ...] | list[str], *, revision: str | None = None,
+                         scope: str = ".", max_hops: int = 3, node_limit: int = 2000) -> dict:
+    """Compute upstream/downstream structural risk axes, recording unused/incomplete axes explicitly."""
+    from git_advisor.core.index import Index as _Index  # noqa: F401
+
+    changed = tuple(sorted({str(path).replace("\\", "/").strip("/") for path in changed_files if str(path).strip()}))
+    base = index.find(revision)
+    scope_norm = repo_path(scope)
+    graph = index.graph(base, None if scope_norm == "." else scope_norm)
+    changed_set = set(changed)
+    changed_nodes = {key for key, node in graph.nodes.items() if node.path in changed_set}
+    unsupported = sorted(path for path in changed if Path(path).suffix.lower() not in SUPPORTED_AST_SUFFIXES)
+    unused_axes: list[dict] = []
+    if unsupported:
+        for axis in ("upstream", "downstream"):
+            unused_axes.append({
+                "axis": axis, "reason": "unsupported_language",
+                "files": unsupported, "detail": "No AST extractor for this file extension; structural risk may be understated.",
+            })
+    axes: dict[str, dict] = {}
+    for axis, outgoing in (("upstream", False), ("downstream", True)):
+        if changed_nodes:
+            visited, depth, reason = _bounded_structural_walk(
+                graph, changed_nodes, outgoing, max_hops=max_hops, node_limit=node_limit,
+            )
+            files = sorted({graph.nodes[key].path for key in visited
+                            if key in graph.nodes and graph.nodes[key].path not in changed_set})
+        else:
+            depth = 0
+            reason = "unsupported_language" if unsupported else None
+            files = []
+        if reason and reason != "unsupported_language":
+            unused_axes.append({"axis": axis, "reason": reason,
+                                "detail": f"Walk stopped early ({reason}); structural risk is a lower bound."})
+        denominator = max(1.0, 5.0 * max(1, len(changed)))
+        risk_value = round(min(1.0, len(files) / denominator), 4)
+        axes[axis] = {
+            "risk": risk_value,
+            "affected_files": files,
+            "file_count": len(files),
+            "hops": depth,
+            "truncated": reason in {"max_hops", "node_limit"},
+            "reason": reason,
+        }
+    valid_risks = [axes[axis]["risk"] for axis in ("upstream", "downstream")
+                   if axes[axis]["reason"] != "unsupported_language"]
+    overall = round(sum(valid_risks) / len(valid_risks), 4) if valid_risks else 0.0
+    incomplete = bool(unused_axes) or any(axes[axis]["truncated"] for axis in ("upstream", "downstream"))
+    return {
+        "schema": STRUCTURAL_AXES_SCHEMA,
+        "base_sha": base["sha"],
+        "changed_files": list(changed),
+        "upstream": axes["upstream"],
+        "downstream": axes["downstream"],
+        "overall_risk": overall,
+        "incomplete_walk": incomplete,
+        "unused_axes": unused_axes,
     }

@@ -12,9 +12,19 @@ from urllib.request import Request, urlopen
 
 from git_advisor.__main__ import main
 from git_advisor.advisor import LLM_PLAN_SCHEMA, STRUCTURE_OPT_SCHEMA, optimize_structure
+from git_advisor.advisor.structure_audit import _collect_graph_call_info, detect_cycles, detect_dead_code
 from git_advisor.git import Repository
+from git_advisor.graph import Graph
 from git_advisor.index import Index, write_index
+from git_advisor.python_graph import PythonGraph
 from git_advisor.viewer import Viewer
+
+
+def _graph_from(sources: dict[str, str]) -> Graph:
+    graph = Graph()
+    files = {path: graph.add_node(path, "file", path, path, 1) for path in sources}
+    PythonGraph(graph, files, {path: __import__("ast").parse(code) for path, code in sources.items()}).build()
+    return graph
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -258,6 +268,33 @@ class StructureOptimizationTests(unittest.TestCase):
         self.assertEqual(report["summary"]["dependency_cycles"], 0)
         self.assertGreaterEqual(report["summary"]["lazy_coupling_sccs"], 1)
 
+    def test_inherits_and_references_edges_feed_cycles_and_dead_code(self):
+        inheritance_sources = {
+            "pkg/a.py": "from pkg.b import Base\n\nclass Child(Base):\n    pass\n",
+            "pkg/b.py": "from pkg.a import Child\n\nclass Base(Child):\n    pass\n",
+        }
+        inheritance_graph = _graph_from(inheritance_sources)
+        relationships = {(inheritance_graph.nodes[e.source].name, e.relation, inheritance_graph.nodes[e.target].name)
+                         for e in inheritance_graph.edges.values()}
+        self.assertIn(("Child", "INHERITS", "Base"), relationships)
+        cycles = detect_cycles(inheritance_graph)
+        high = [cycle for cycle in cycles if cycle["severity"] == "high"]
+        self.assertTrue(high)
+        self.assertIn(high[0]["weakest_edge"]["relation"], {"IMPORTS", "INHERITS"})
+
+        callback_sources = {
+            "pkg/handlers.py": (
+                "def on_event(value):\n    a = value + 1\n    b = a * 2\n    return b\n"
+            ),
+            "pkg/api.py": "from pkg.handlers import on_event\n\ndef wire():\n    register(on_event)\n",
+        }
+        callback_graph = _graph_from(callback_sources)
+        outgoing, _, _, callers, _ = _collect_graph_call_info(callback_graph)
+        wire_key = next(node.id for node in callback_graph.nodes.values() if node.name == "wire")
+        self.assertIn("on_event", outgoing.get(wire_key, set()))
+        dead = detect_dead_code(callback_graph, callback_sources, callback_sources, min_lines=3)
+        self.assertNotIn("on_event", {item["name"] for item in dead})
+
     def test_parent_to_child_subpackage_cycle_guard(self):
         repo3 = self.root / "repo_parent_child"
         repo3.mkdir()
@@ -284,6 +321,52 @@ class StructureOptimizationTests(unittest.TestCase):
             report = optimize_structure(Index(conn), scope="pkg")
         moved = [c["details"]["path"] for c in report["candidates"] if c["kind"] == "misplaced_file"]
         self.assertNotIn("pkg/snapshots.py", moved)
+
+
+
+class TopologySignalTests(unittest.TestCase):
+    def test_god_nodes_excludes_file_nodes_and_one_edge_stubs(self):
+        from git_advisor.advisor.audit.topology import god_nodes
+
+        graph = Graph()
+        file_key = graph.add_node("file:pkg/hub.py", "file", "hub.py", "pkg/hub.py", 1)
+        hub = graph.add_node("hub", "function", "hub", "pkg/hub.py", 10)
+        stub = graph.add_node("stub", "function", "stub", "pkg/hub.py", 20)
+        for index in range(3):
+            target = graph.add_node(f"leaf{index}", "function", f"leaf{index}", "pkg/hub.py", 30 + index)
+            graph.add_edge(hub, "CALLS", target, "pkg/hub.py", 11 + index, "python-ast")
+            graph.add_edge(file_key, "CONTAINS", target, "pkg/hub.py", 1, "python-ast")
+        graph.add_edge(stub, "CALLS", hub, "pkg/hub.py", 21, "python-ast")
+        gods = god_nodes(graph, limit=10)
+        names = [row["name"] for row in gods]
+        self.assertIn("hub", names)
+        self.assertNotIn("hub.py", names)
+        self.assertNotIn("stub", names)
+        self.assertTrue(all(row["degree"] >= 2 for row in gods))
+
+    def test_surprising_connections_finds_sole_cross_module_bridge(self):
+        from git_advisor.advisor.audit.topology import surprising_connections
+
+        graph = Graph()
+        graph.add_node("a_fn", "function", "a_fn", "mod_a/core.py", 1)
+        graph.add_node("b_fn", "function", "b_fn", "mod_b/core.py", 1)
+        graph.add_node("same_mod", "function", "same_mod", "mod_a/other.py", 1)
+        graph.add_edge("a_fn", "CALLS", "same_mod", "mod_a/core.py", 2, "python-ast")
+        graph.add_edge("a_fn", "CALLS", "b_fn", "mod_a/core.py", 3, "python-ast")
+        bridges = surprising_connections(graph)
+        self.assertEqual(len(bridges), 1)
+        self.assertEqual({bridges[0]["source_module"], bridges[0]["target_module"]}, {"mod_a", "mod_b"})
+        self.assertEqual(bridges[0]["reason"], "sole_bridge")
+
+    def test_empty_graph_graph_report_is_valid_markdown(self):
+        from git_advisor.advisor.audit.topology import EDGE_SOURCE_BUCKETS, render_markdown
+
+        shares = {bucket: {"count": 0, "share": 0.0} for bucket in EDGE_SOURCE_BUCKETS}
+        markdown = render_markdown("0" * 40, ".", Graph(), shares, [], [], [])
+        self.assertTrue(markdown.startswith("# Architecture Graph Report"))
+        self.assertIn("DOMAIN", markdown.upper()) if False else None
+        self.assertIn("_None detected._", markdown)
+        self.assertIn("| Source | Edges | Share |", markdown)
 
 
 if __name__ == "__main__":

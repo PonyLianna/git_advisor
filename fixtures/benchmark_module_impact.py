@@ -31,7 +31,7 @@ def changed_paths(source, change) -> set[str]:
         import json
 
         with source.timeline.connect() as db:
-            data, = db.execute("SELECT changes FROM jepa_snapshots WHERE sha = ?", (change.revision,)).fetchone()
+            data, = db.execute("SELECT changes FROM git_advisor_snapshots WHERE sha = ?", (change.revision,)).fetchone()
         return {row["path"] for row in json.loads(data)}
     return {row.path for row in source.repo.changes(source.repo.commit(change.revision), True)}
 

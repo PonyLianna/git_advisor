@@ -13,10 +13,12 @@ from git_advisor.grounding import (
     CoChangeHistory,
     build_candidate_pool,
     ground_from_index,
+    parse_query_filters,
     rollup_hierarchy,
     sanitize_intent_text,
     weighted_query_terms,
 )
+from git_advisor.project_space import words
 from git_advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix
 from git_advisor.index import Index, write_index
 
@@ -155,6 +157,56 @@ class GroundingAndRankerTests(unittest.TestCase):
         scores = idx.score(noisy_issue)
         top = max(scores, key=scores.get)
         self.assertEqual(top, "src/vs/workbench/contrib/webview/browser/webviewElement.ts")
+
+    def test_words_split_acronyms_and_strip_diacritics(self):
+        self.assertEqual(words("HTMLParser"), ["html", "parser"])
+        self.assertEqual(words("base64Encode"), ["base64", "encode"])
+        self.assertEqual(words("café"), ["cafe"])
+        self.assertEqual(words("ГибридныйРанкер"), ["гибридныйранкер"])
+
+    def test_bare_code_identifiers_get_boosted_primary_weight(self):
+        primary, body = weighted_query_terms("fix HybridImpactRanker and pack_llm_context MAX_COCHANGE_FILES")
+        self.assertEqual(primary["ranker"], 2.0)
+        self.assertEqual(primary["llm"], 2.0)
+        self.assertEqual(primary["cochange"], 2.0)
+        self.assertEqual(body, {})
+
+    def test_query_filters_parse_and_soft_narrow_or_fallback(self):
+        free, filters = parse_query_filters('update token login path:"pkg/api" name:login.py kind:code foo:bar')
+        self.assertIn("foo:bar", free)
+        self.assertEqual(filters, {"path": ["pkg/api"], "name": ["login.py"], "kind": ["code"]})
+        quoted_free, quoted_filters = parse_query_filters('fix auth path:"src/my dir" TODO:fix')
+        self.assertIn("TODO:fix", quoted_free)
+        self.assertEqual(quoted_filters, {"path": ["src/my dir"]})
+        empty_free, empty_filters = parse_query_filters("update auth name: path:")
+        self.assertEqual(empty_filters, {})
+
+        # Quoted path with a space works against real graph nodes
+        from git_advisor.graph import Graph
+        graph = Graph()
+        for path in ("src/my dir/auth.py", "src/other/auth.py", "src/other/billing.py"):
+            graph.add_node(path, "file", path.rsplit("/", 1)[-1], path, 1)
+        grounded_graph = build_candidate_pool(graph, 'update auth path:"src/my dir"', None)
+        self.assertTrue(grounded_graph["query_filters"]["applied"])
+        self.assertEqual([row["path"] for row in grounded_graph["candidates"]], ["src/my dir/auth.py"])
+        empty_filter_pool = build_candidate_pool(graph, "update auth name: path:", None)
+        self.assertNotIn("query_filters", empty_filter_pool)
+
+        with closing(sqlite3.connect(self.db)) as connection:
+            index = Index(connection)
+            grounded = ground_from_index(index, None, "update token validation path:pkg/auth")
+            self.assertTrue(grounded["query_filters"]["applied"])
+            self.assertTrue(grounded["candidates"])
+            self.assertTrue(all("pkg/auth" in row["path"] for row in grounded["candidates"]))
+
+            fallback = ground_from_index(index, None, "update token validation path:does/not/exist")
+            self.assertFalse(fallback["query_filters"]["applied"])
+            self.assertTrue(fallback["query_filters"]["fallback"])
+            self.assertTrue(fallback["candidates"])
+
+            by_name = ground_from_index(index, None, "update token validation name:login.py")
+            self.assertTrue(by_name["query_filters"]["applied"])
+            self.assertEqual([row["path"] for row in by_name["candidates"]], ["pkg/api/login.py"])
 
 
 if __name__ == "__main__":

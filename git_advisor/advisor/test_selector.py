@@ -9,20 +9,19 @@ import math
 from pathlib import Path
 import sys
 
-from ..direction import HALF_LIFE
-from ..graph import Graph
-from ..index import Index
-from ..jepa_data import index_identity
-from ..placement import repo_path
-from ..project_space import words
-from ..snapshots import json_sha256
-from .structure_audit import _load_repo_sources, optimize_structure
+from git_advisor.research.direction import HALF_LIFE
+from git_advisor.core.census import classify_file
+from git_advisor.core.graph import Graph
+from git_advisor.core.index import Index
+from git_advisor.research.jepa_data import index_identity
+from git_advisor.research.placement import repo_path
+from git_advisor.research.project_space import words
+from git_advisor.core.snapshots import json_sha256
+from git_advisor.advisor.structure_audit import _load_repo_sources, optimize_structure
 
 
 SCHEMA = "test-selection-v1"
-EXCLUDE_TEST_DIRS = frozenset({
-    "example_scripts", "testdata", "test_data", "data", "fixtures", "snapshots", "samples", "resources",
-})
+EXTRA_EXCLUDE_TEST_DIRS = frozenset({"example_scripts", "data", "snapshots", "samples", "resources"})
 EXCLUDE_TEST_FILES = frozenset({"__init__.py", "conftest.py", "setup.py", "helpers.py", "utils.py", "common.py"})
 GENERIC_STEMS = frozenset({"__init__", "init", "utils", "util", "helpers", "helper", "common", "base", "types", "typing", "compat", "errors", "exceptions", "main", "core", "models"})
 MAX_COCHANGE_COMMIT_FILES = 25
@@ -37,8 +36,11 @@ def is_runnable_test_file(path: str) -> bool:
     filename = parts[-1]
     if filename in EXCLUDE_TEST_FILES:
         return False
+    classification = classify_file(norm)
+    if classification.role in {"fixture", "generated"}:
+        return False
     dirs = {p.lower() for p in parts[:-1]}
-    if dirs & EXCLUDE_TEST_DIRS:
+    if dirs & EXTRA_EXCLUDE_TEST_DIRS:
         return False
     in_test_dir = bool(dirs & {"tests", "testing", "test"})
     is_test_name = filename.startswith("test_") or filename.endswith("_test.py")
@@ -146,7 +148,7 @@ def _test_cochange_scores(index: Index, cutoff_position: int, touched_files: set
     if not touched_files:
         return {}
     rows = index.connection.execute(
-        "SELECT position, changes FROM jepa_snapshots WHERE position > 0 AND position <= ? ORDER BY position",
+        "SELECT position, changes FROM git_advisor_snapshots WHERE position > 0 AND position <= ? ORDER BY position",
         (cutoff_position,),
     ).fetchall()
     decay_base = 0.5 ** (1.0 / HALF_LIFE)
@@ -383,4 +385,16 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
         "selected_tests": clean_selected,
         "recommended_command": rec_cmd,
     }
+    if clean_selected:
+        gate = {"status": "confident", "reasons": []}
+        grounding = "high"
+        gaps = 0
+    else:
+        gate = {"status": "caution", "reasons": ["no_matching_tests"]}
+        grounding = "low" if target_files else "none"
+        gaps = 1
+    from .envelope import build_envelope
+
+    payload["envelope"] = build_envelope(confidence_gate=gate, grounding_confidence=grounding,
+                                         problem_risk=None, coverage_gaps=gaps)
     return payload | {"packet_sha256": json_sha256(payload)}

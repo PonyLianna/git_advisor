@@ -203,12 +203,22 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         replies = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines() if line.strip()]
         self.assertEqual(len(replies), 5)  # Notification produces no reply
         self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "git-advisor")
+        self.assertIn("instructions", replies[0]["result"])
+        self.assertLessEqual(len(replies[0]["result"]["instructions"]) / 4, 250)
+        tools = replies[1]["result"]["tools"]
+        for tool in tools:
+            self.assertIn("annotations", tool)
+            self.assertIsInstance(tool["annotations"]["readOnlyHint"], bool)
+        read_only_flags = {tool["name"]: tool["annotations"]["readOnlyHint"] for tool in tools}
+        self.assertTrue(read_only_flags["git_advisor_advise"])
+        self.assertFalse(read_only_flags["git_advisor_verify_refactor"])
         tool_names = [t["name"] for t in replies[1]["result"]["tools"]]
         self.assertEqual(
             tool_names,
             [
                 "git_advisor_list_indexes", "git_advisor_advise", "git_advisor_optimize_structure",
-                "git_advisor_select_tests", "git_advisor_verify_refactor", "git_advisor_agent_loop",
+                "git_advisor_select_tests", "git_advisor_gate", "git_advisor_verify_refactor",
+                "git_advisor_agent_loop",
             ],
         )
         self.assertFalse(replies[2]["result"]["isError"])
@@ -232,16 +242,62 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         self.assertFalse(switched["result"]["isError"])
         self.assertEqual(switched["result"]["structuredContent"]["selected_tests"][0]["path"], "tests/test_invoices.py")
 
-        # Missing database when no default --db produces clean error
+        # include_snippets is opt-in on the MCP advise tool and returns numbered snippets inside llm_context
+        with_snippets = dyn_server.handle_message({
+            "jsonrpc": "2.0", "id": 71, "method": "tools/call",
+            "params": {"name": "git_advisor_advise", "arguments": {
+                "database": found_db, "intent": "summarize orders invoices", "include_snippets": True,
+            }},
+        })
+        self.assertFalse(with_snippets["result"]["isError"])
+        self.assertTrue(with_snippets["result"]["structuredContent"].get("snippets"))
+
+        # Recoverable guidance for missing file and empty scope (isError False); bad argument type stays isError True
+        missing_file = dyn_server.handle_message({
+            "jsonrpc": "2.0", "id": 72, "method": "tools/call",
+            "params": {"name": "git_advisor_advise", "arguments": {
+                "database": str(self.root / "missing.sqlite"), "intent": "x",
+            }},
+        })
+        self.assertFalse(missing_file["result"]["isError"])
+        self.assertEqual(missing_file["result"]["structuredContent"]["status"], "not_indexed")
+        empty_scope = dyn_server.handle_message({
+            "jsonrpc": "2.0", "id": 73, "method": "tools/call",
+            "params": {"name": "git_advisor_advise", "arguments": {
+                "database": found_db, "scope": "nope", "intent": "x",
+            }},
+        })
+        self.assertFalse(empty_scope["result"]["isError"])
+        self.assertEqual(empty_scope["result"]["structuredContent"]["status"], "not_indexed")
+        bad_type = dyn_server.handle_message({
+            "jsonrpc": "2.0", "id": 74, "method": "tools/call",
+            "params": {"name": "git_advisor_advise", "arguments": {"database": 123, "intent": "x"}},
+        })
+        self.assertTrue(bad_type["result"]["isError"])
+
+        # Missing database when no default --db produces recoverable guidance (isError False)
         missing = dyn_server.handle_message({
             "jsonrpc": "2.0", "id": 8, "method": "tools/call",
             "params": {"name": "git_advisor_optimize_structure", "arguments": {}},
         })
-        self.assertTrue(missing["result"]["isError"])
+        self.assertFalse(missing["result"]["isError"])
+        guidance = missing["result"]["structuredContent"]
+        self.assertEqual(guidance["status"], "missing_database")
+        self.assertIn("git_advisor_list_indexes", guidance["guidance"])
 
-        # 3. Read-only mode exposes only 4 read-only tools and blocks git_advisor_verify_refactor
+        # list_indexes without root_dir defaults to the configured database's directory (not process cwd)
+        default_server = McpServer(self.db, default_scope="src", read_only=True)
+        default_listing = default_server.handle_message({
+            "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+            "params": {"name": "git_advisor_list_indexes", "arguments": {}},
+        })
+        self.assertFalse(default_listing["result"]["isError"])
+        self.assertEqual(default_listing["result"]["structuredContent"]["root_dir"],
+                         str(self.db.parent.resolve()))
+
+        # 3. Read-only mode exposes only read-only tools and blocks git_advisor_verify_refactor
         ro_server = McpServer(self.db, default_scope="src", read_only=True)
-        self.assertEqual(len(ro_server.tools()), 4)
+        self.assertEqual(len(ro_server.tools()), 5)
         blocked = ro_server.handle_message({
             "jsonrpc": "2.0", "id": 9, "method": "tools/call",
             "params": {"name": "git_advisor_verify_refactor", "arguments": {"candidate_id": "dead-1"}},
