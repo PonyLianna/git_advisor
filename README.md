@@ -224,4 +224,4 @@ For deeper documentation on the architecture graph, embeddings, and operational 
 
 ## License
 
-[MIT](LICENSE)
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
