@@ -154,14 +154,14 @@ async function trainForecast() {
   const input = forecastInput();
   try {
     forecastStatus("Training on history available at the selected base…");
-    await api("/api/train-jepa", { method: "POST", headers: { "Content-Type": "application/json" },
+    await api("/api/train-predictor", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input) });
     let job = await api("/api/status");
-    while (job.kind === "train-jepa" && job.status === "running") {
+    while (job.kind === "train-predictor" && job.status === "running") {
       await new Promise((resolve) => setTimeout(resolve, 500));
       job = await api("/api/status");
     }
-    if (job.kind !== "train-jepa" || job.status !== "ready") throw new Error(job.error || "Training did not finish.");
+    if (job.kind !== "train-predictor" || job.status !== "ready") throw new Error(job.error || "Training did not finish.");
     if (embeddingDialog.open && !$("forecast-panel").hidden) {
       const current = forecastInput();
       if (current.revision === input.revision && current.scope === input.scope && $("forecast-form").checkValidity()) {

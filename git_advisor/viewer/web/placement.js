@@ -229,35 +229,35 @@ function renderPlacement(report) {
 async function watchTraining() {
   try {
     const job = await api("/api/status");
-    if (job.kind === "train-jepa" && job.status === "running") {
+    if (job.kind === "train-predictor" && job.status === "running") {
       setTimeout(watchTraining, 500);
       return;
     }
-    if (job.kind === "train-jepa" && job.status === "ready") {
+    if (job.kind === "train-predictor" && job.status === "ready") {
       const evaluation = job.evaluation;
       trainingStatus(`Trained on ${evaluation.training_samples} transitions using commit subjects. Holdout: ${evaluation.holdout_samples}.`);
       if (placementDialog.open && lines("placement-candidates").length >= 2 && $("placement-form").checkValidity()) {
         $("placement-form").requestSubmit();
       }
-    } else if (job.kind === "train-jepa" && job.status === "failed") {
+    } else if (job.kind === "train-predictor" && job.status === "failed") {
       trainingStatus(job.error, true);
     }
   } catch (error) {
     trainingStatus(error.message, true);
   }
-  $("train-jepa").disabled = false;
+  $("train-predictor").disabled = false;
 }
 
-$("train-jepa").addEventListener("click", async () => {
-  $("train-jepa").disabled = true;
+$("train-predictor").addEventListener("click", async () => {
+  $("train-predictor").disabled = true;
   trainingStatus("Training on earlier indexed revisions…");
   try {
-    await api("/api/train-jepa", { method: "POST", headers: { "Content-Type": "application/json" },
+    await api("/api/train-predictor", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision: placementBase }) });
     watchTraining();
   } catch (error) {
     trainingStatus(error.message, true);
-    $("train-jepa").disabled = false;
+    $("train-predictor").disabled = false;
   }
 });
 
