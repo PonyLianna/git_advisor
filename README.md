@@ -10,7 +10,7 @@ New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP set
 
 ![3D evolution of git_advisor dependencies and structure](docs/assets/structure-evolution-3d.gif)
 
-*Animated 3D view of the indexed file-dependency graph across 15 snapshots — from the v0.1 research layout through v0.2 to the v1.0 prune (323 → 210 files, 551 → 347 file dependencies).*
+*Animated 3D view of the indexed file-dependency graph across 7 architectural milestones — from the v0.1 monolith through v0.2 and layered SOLID refactoring to the v1.0 release (**323 → 208 files**, **551 → 342 file dependencies**). Explore it interactively in 3D or 2D with history diff, breadcrumbs, and the 2D PCA embedding map via `git-advisor --db repo.sqlite view`.*
 
 ## How It Works
 
