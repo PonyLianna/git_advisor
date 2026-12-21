@@ -23,9 +23,8 @@ import time
 
 from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index
-from git_advisor.research.jepa_data import index_identity
-from git_advisor.research.placement import repo_path
+from git_advisor.core.index import Index, index_identity
+from git_advisor.domain.normalization import repo_path
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.advisor.structure_audit import detect_cycles, optimize_structure

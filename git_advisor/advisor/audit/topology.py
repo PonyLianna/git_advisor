@@ -5,10 +5,9 @@ from datetime import datetime, timezone
 
 from git_advisor.advisor.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index
+from git_advisor.core.index import Index, index_identity
 from git_advisor.core.snapshots import json_sha256
-from git_advisor.research.jepa_data import index_identity
-from git_advisor.research.placement import repo_path
+from git_advisor.domain.normalization import repo_path
 
 
 REPORT_SCHEMA = "graph-report-v1"

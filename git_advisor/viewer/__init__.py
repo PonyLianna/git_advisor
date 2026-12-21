@@ -1,4 +1,5 @@
-"""Interactive local Graph viewer package (HTTP server in server.py)."""
+"""Interactive local graph viewer (FastAPI/uvicorn adapter)."""
 
-from .server import *  # noqa: F401,F403
-from .server import Viewer, ViewerRequest, serve, FILES, ASSETS
+from .server import ASSETS, CSP, FILES, Viewer, serve
+
+__all__ = ["ASSETS", "CSP", "FILES", "Viewer", "serve"]

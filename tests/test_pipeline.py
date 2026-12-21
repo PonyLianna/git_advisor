@@ -17,7 +17,7 @@ from fixtures.pilot_repo import build
 from git_advisor.git import Repository
 from git_advisor.graph import DIMENSIONS, embedding_delta, graph_delta
 from git_advisor.index import Index, write_index
-from git_advisor.jepa_data import Attachment, learning_module, plans_by_revision, transitions
+from git_advisor.records import Attachment, learning_module, plans_by_revision, transitions
 from git_advisor.placement import Proposal, evaluate
 from git_advisor.source import cache_documents
 
@@ -119,7 +119,7 @@ class FixturePipelineTests(unittest.TestCase):
                 self.assertNotIn("observed", forecast)
                 request["base_sha"] = self.revisions["main"]
                 for route, body, status in (("/api/forecast", {"request": request}, 400),
-                                            ("/api/graph", None, 404), ("/api/train-jepa", {}, 404),
+                                            ("/api/graph", None, 404),
                                             ("/api/connect", {}, 404), ("/api/reuse", {}, 404),
                                             ("/api/planning/compare", {}, 404), ("/api/planning/decision", {}, 404)):
                     with self.assertRaises(HTTPError) as rejected:
@@ -375,7 +375,7 @@ class FixturePipelineTests(unittest.TestCase):
         self.assertEqual(set(stats["controls"]), {"conditioned", "no_change", "state_only", "tag_only",
                                                    "shuffled_actions", "retrieval"})
         with TemporaryDirectory() as directory:
-            destination = Path(directory) / "fixture.jepa.npz"
+            destination = Path(directory) / "fixture.model.npz"
             model_module.save(model, destination)
             loaded = model_module.load(destination)
         proposal = Proposal.parse({
@@ -467,7 +467,7 @@ class FixturePipelineTests(unittest.TestCase):
         import numpy as np
 
         from git_advisor.embedding_space import predict_space, snapshots
-        from git_advisor.jepa_data import Action
+        from git_advisor.records import Action
 
         model = learning_module().train(self.index, None, ".", [])
         base = self.revisions["main"]
@@ -582,7 +582,7 @@ class FixturePipelineTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("numpy"), "requires the optional embedding dependency")
     def test_bubble_forecast_uses_a_base_map_for_signed_exact_movement(self):
         from git_advisor.bubble_forecast import BubbleMap, benchmark, forecast
-        from git_advisor.jepa_data import Action
+        from git_advisor.records import Action
         from git_advisor.structure_embedding import coordinates, displacement
 
         region = BubbleMap({"scope": ".", "depth": 3},

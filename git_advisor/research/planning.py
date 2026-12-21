@@ -11,7 +11,7 @@ import sqlite3
 
 from git_advisor.core.dependency_paths import adjacency, distances_and_paths
 from git_advisor.research.graph_actions import footprint, parse_operation, parse_operations, project, projected_call_cycles
-from git_advisor.research.jepa_data import index_identity
+from git_advisor.core.index import index_identity
 from git_advisor.research.placement import planned_file_paths, required_text, under
 from git_advisor.research.reuse import ReusePlan, shortlist
 from git_advisor.core.source import reuse_catalog

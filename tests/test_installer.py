@@ -24,7 +24,7 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue(installed["config"]["changed"])
             config = json.loads((home / ".claude.json").read_text(encoding="utf-8"))
             entry = config["mcpServers"]["git_advisor"]
-            self.assertEqual(entry["args"], ["-m", "git_advisor", "mcp-serve"])
+            self.assertEqual(entry["args"], ["-m", "git_advisor", "mcp-serve", "--preset", "review"])
 
             again = install("claude", home=home)
             self.assertFalse(again["config"]["changed"])
@@ -35,7 +35,7 @@ class InstallerTests(unittest.TestCase):
             install("codex", home=home)
             codex = (home / ".codex" / "config.toml").read_text(encoding="utf-8")
             self.assertIn("[mcp_servers.git_advisor]", codex)
-            self.assertIn('args = ["-m", "git_advisor", "mcp-serve"]', codex)
+            self.assertIn('args = ["-m", "git_advisor", "mcp-serve", "--preset", "review"]', codex)
             self.assertFalse(install("codex", home=home)["config"]["changed"])
 
             install("cursor", home=home)

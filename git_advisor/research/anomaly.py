@@ -58,7 +58,7 @@ def forecast_errors(report: dict | None, scope: str, commits: list[dict], steps:
     if (not isinstance(report, dict) or report.get("encoder") != ENCODER_VERSION or report.get("scope") != scope
             or report.get("first_revision") != commits[0]["sha"] or report.get("last_revision") not in positions
             or not isinstance(report.get("trials"), list)):
-        raise ValueError("Use a benchmark-jepa report from the same indexed timeline and scope.")
+        raise ValueError("Use a benchmark-predictor report from the same indexed timeline and scope.")
     errors = {}
     for trial in report["trials"]:
         try:

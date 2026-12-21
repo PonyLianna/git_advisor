@@ -12,8 +12,8 @@ from git_advisor.research.direction import HALF_LIFE, role
 from git_advisor.core.documents import read as read_documents
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index
-from git_advisor.research.placement import repo_path
-from git_advisor.research.project_space import words
+from git_advisor.domain.normalization import repo_path
+from git_advisor.domain.normalization import words
 from git_advisor.core.snapshots import CommitEntry, load_commit_history
 
 

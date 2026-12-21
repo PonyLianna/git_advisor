@@ -4,6 +4,7 @@ from math import sqrt
 import re
 from typing import Iterable
 
+from git_advisor.domain.normalization import repo_path, required_text
 from git_advisor.extractors.base import contract_path
 from git_advisor.core.graph import ENCODER_VERSION, Graph, Node, embed, embedding_delta, graph_delta
 from git_advisor.core.index import Index
@@ -16,21 +17,11 @@ HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRA
 GENERIC_TERMS = {"add", "and", "for", "from", "new", "the", "with", "into", "feature"}
 
 
-def required_text(value, label: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"Enter {label}.")
-    return value.strip()
-
-
 def array(record: dict, key: str) -> list:
     value = record.get(key, [])
     if not isinstance(value, list):
         raise ValueError(f"{key} must be an array.")
     return value
-
-
-def repo_path(path: str) -> str:
-    return path.replace("\\", "/").strip("/") or "."
 
 
 def planned_file_paths(value: list[str]) -> list[str]:

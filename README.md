@@ -1,8 +1,35 @@
 # git_advisor
 
-**A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP server) backed by real multi-language benchmarks.** *(v0.2.0)*
+### Know what a change will break — before you edit a line.
+
+**Fast, local, zero-GPU code intelligence (CLI + MCP server + optional Web UI) that cuts AI agent time by nearly 2× and token usage by ~59% using Git history, static analysis, and isolated sandbox verification.** *(v1.0.0)*
 
 New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP setup guide](docs/guides/02-mcp-setup.md). The full documentation map is in [docs/README.md](docs/README.md).
+
+## How It Works
+
+```mermaid
+flowchart LR
+    Git["Git Repository\n(history, diffs, staging)"] --> Census["Census & Extractors\n(Python AST · TS · C/C++ · optional SCIP)"]
+    Census --> DB["Local SQLite Index\n(no working-tree changes)"]
+    DB --> Advise["advise\n(impact + blast radius)"]
+    DB --> Tests["select-tests\n(~89% fewer tests)"]
+    DB --> Audit["optimize-structure\n(clones · dead code · cycles)"]
+    DB --> Gate["gate\n(PASS / WARN / BLOCK)"]
+    DB --> Verify["verify-refactor\n(isolated git archive)"]
+    Advise & Tests & Audit & Gate & Verify --> Out["AI Agents (MCP)\nDevelopers (CLI · Web UI)"]
+```
+
+```mermaid
+xychart-beta
+    title "MCP ON vs OFF — Agent Wall Time per Task (seconds, lower is better)"
+    x-axis ["optimize-structure", "select-tests", "gate", "code-nav (0 MCP)"]
+    y-axis "Seconds" 0 --> 75
+    bar "With MCP (ON)" [26.2, 20.4, 28.7, 25.4]
+    bar "CLI via Shell (OFF)" [60.9, 67.8, 40.8, 24.2]
+```
+
+> Total across all 4 tasks in our [Hermes CLI A/B benchmark](#mcp-on-vs-off-agent-benchmark): **100.7 s vs. 193.7 s (1.92× faster)** · **378k vs. 927k input tokens (−59.2%)** · **4/4 accuracy in both arms**.
 
 `git_advisor` indexes Git history into a single local SQLite database without touching your working tree, builds a file/symbol dependency graph, and gives both developers and AI coding agents seven concrete capabilities:
 
@@ -12,7 +39,9 @@ New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP set
 4. **Isolated Sandbox Verification (`verify-refactor`)** — Exports the base commit via `git archive` into a clean temporary directory, applies proposed edits, runs targeted tests + live dependency graph extraction, and certifies `CERTIFIED_SAFE` or rejects (`REJECTED_TESTS_FAILED`, `REJECTED_NEW_CYCLE`, `REJECTED_SYNTAX_ERROR`, `REJECTED_EDIT_ERROR`).
 5. **Bounded Agent Loop (`agent-loop`)** — Runs a `Propose → Verify → Refine` loop (deterministic or backed by local Ollama / pluggable LLM) that feeds test failure output back on rejection and emits edits **only** when `CERTIFIED_SAFE`.
 6. **Fast Pre-Commit Gate (`gate`)** — In well under a second (no tests), reviews staged/listed files and returns `PASS | WARN | BLOCK` with explicit reasons: new import cycles, public API breakage, blast radius, and incomplete structural walks (`unused_axes`).
-7. **Zero-Dependency MCP Server (`mcp-serve`)** — Exposes 7 tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching and `minimal | review | refactor | full` presets) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
+7. **Local Stdio MCP Server (`mcp-serve`)** — Exposes 7 typed tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching and `minimal | review | refactor | full` presets) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
+
+**Layered architecture (v1.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `application/` (frameworks-agnostic services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite storage, git/subprocess, extractors, optional local model) ← `interfaces/` (Typer CLI, typed MCP, auto-OpenAPI FastAPI). The browser UI is a zero-build ES-module app served by FastAPI/Uvicorn (`pip install -e ".[web]"`) with vendored Chart.js/Cytoscape and strict same-origin CSP.
 
 ---
 
@@ -21,9 +50,9 @@ New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP set
 Requires **Python 3.10+** and **Git** (`numpy` is required for `advise` / `optimize-structure`).
 
 ```bash
-pip install -e ".[embeddings]"
+pip install -e ".[embeddings,web]"   # add "cli" for the optional rich CLI extras
 # or, if pip is unavailable (common on Windows):
-# uv pip install -e ".[embeddings]"
+# uv pip install -e ".[embeddings,web]"
 
 # 1. Index the last 100 commits of any local or remote Git repository
 git-advisor --db repo.sqlite index /path/to/your-repo --limit 100
@@ -77,7 +106,7 @@ The same stdio server works with every supported client. Use the viewer tab **Co
 | **Cursor** | `~/.cursor/mcp.json` | `{"mcpServers": {"git_advisor": {"command": "python", "args": ["-m", "git_advisor", "mcp-serve"]}}}` · `git-advisor install --target cursor --preset review` |
 | **Hermes** | `~/.hermes/config.yaml` | `mcp_servers:` → `git_advisor:` with `command: "python"` and `args: ["-m", "git_advisor", "mcp-serve"]` · `git-advisor install --target hermes --preset review` |
 
-All clients accept `--preset minimal|review|refactor|full` to limit exposed tools; run `python -m git_advisor mcp-serve --read-only` (or pass `"mcp-serve", "--read-only"` in the args array) to expose only the five read-only analysis tools. Agents discover local indexes through `git_advisor_list_indexes` or use the server's default `--db`. The viewer's **MCP setup** panel generates the exact snippet and command for the selected client and preset, and copies it to the clipboard — it never writes configuration files.
+`review` (5 tools, default for `git-advisor install`) is the recommended preset for everyday use to avoid paying the token cost of all 7 schemas; all clients accept `--preset minimal|review|refactor|full` to limit exposed tools; run `python -m git_advisor mcp-serve --read-only` (or pass `"mcp-serve", "--read-only"` in the args array) to expose only the five read-only analysis tools. Agents discover local indexes through `git_advisor_list_indexes` or use the server's default `--db`. The viewer's **MCP setup** panel generates the exact snippet and command for the selected client and preset, and copies it to the clipboard — it never writes configuration files.
 
 ---
 
@@ -162,7 +191,6 @@ To verify generalization beyond Python, a single `HybridImpactRanker` was traine
 ## Honest Status & Limitations
 
 - **What works best today:** Python repositories with $\ge 20$ commits and an automated `pytest` or `unittest` suite (for full AST refactoring & live verification), plus any Git repository in any language for causal impact ranking, co-change, and calibrated blast-radius intervals.
-- **Why hybrid symbolic + statistical instead of a deep neural JEPA (yet):** Earlier offline experiments in this repo tested a learned temporal JEPA encoder (EMA + VICReg) and found deterministic AST/graph extractors, inverted-index BM25 + co-change, regularized logistic/GBDT rankers, log-space conformal calibration (`LogCQRHurdle` + ACI), and isolated sandbox execution consistently outperformed it on low-data repo histories with zero GPU overhead.
 - **Ultra-large monorepos with terse issue-ID titles:** On 22k–72k file monorepos (`microsoft/vscode` at `31.5%` Hit@5, `openjdk/jdk` at `24.5%` Hit@5) where commit titles often say only `"Fix #241912"` or `"8341234: Fix C2 crash"`, title-only grounding hits a ceiling without issue bodies or learned symbol-level embeddings.
 - **Multi-language AST depth:** Python has full AST-body cloning, decorator-aware dead-code detection, and dependency extraction. TypeScript (`npm ci`) and C/C++ (`pip install -e ".[native]"`) support semantic graph extraction, while `optimize-structure` falls back to `graph_only` mode on non-Python repos.
 - **Cold-start latency:** Running `git-advisor --db repo.sqlite mine-outcomes --cache` once pre-caches SZZ history and speeds up repeated `advise` calls on large repos.

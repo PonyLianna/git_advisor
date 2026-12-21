@@ -6,8 +6,8 @@ import numpy as np
 from git_advisor.research.embedding_space import Projection, points, snapshots
 from git_advisor.core.graph import DIMENSIONS, ENCODER_VERSION
 from git_advisor.core.index import Index
-from git_advisor.research.jepa import features, fit_holdout
-from git_advisor.research.jepa_data import Transition, plans_by_revision, transitions
+from git_advisor.research.transition_model import features, fit_holdout
+from git_advisor.research.records import Transition, plans_by_revision, transitions
 
 
 def pooled(folds: list[dict]) -> dict:

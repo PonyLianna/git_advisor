@@ -10,7 +10,7 @@ import numpy as np
 
 from git_advisor.research.bubble_forecast import BubbleMap, build_map, group_features, group_targets, leaders, recorded_action, samples, shares, train
 from git_advisor.core.index import Index
-from git_advisor.research.jepa import fit
+from git_advisor.research.transition_model import fit
 from git_advisor.research.project_space import EmptyProjectSpace, build_snapshot
 
 

@@ -30,21 +30,11 @@ class EmptyProjectSpace(ValueError):
     pass
 
 
-def _strip_latin_diacritics(text: str) -> str:
-    out = []
-    for char in text:
-        if ord(char) < 0x250:
-            decomposed = unicodedata.normalize("NFKD", char)
-            out.append("".join(item for item in decomposed if unicodedata.category(item) != "Mn"))
-        else:
-            out.append(char)
-    return "".join(out)
+from git_advisor.domain.normalization import TextNormalizer
 
 
 def words(text: str) -> list[str]:
-    text = _strip_latin_diacritics(text)
-    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", text).lower()
-    return [word for word in re.findall(r"[^\W_]{2,32}", text) if word not in STOPWORDS]
+    return TextNormalizer.words(text)
 
 
 def bucket(text: str, size: int) -> int:

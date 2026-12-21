@@ -9,11 +9,10 @@ from git_advisor.core.census import FIXTURE_DIRS, is_excluded
 from git_advisor.core.git import Repository, decode
 from git_advisor.core.source import file_uri_path
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index
+from git_advisor.core.index import Index, index_identity
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.extractors.python_ast import PythonGraph
-from git_advisor.research.jepa_data import index_identity
-from git_advisor.research.placement import repo_path
+from git_advisor.domain.normalization import repo_path
 from git_advisor.advisor.breaking import breaking_summary, detect_breaking_api
 from git_advisor.advisor.envelope import build_envelope
 from git_advisor.advisor.freshness import read_sources

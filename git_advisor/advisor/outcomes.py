@@ -12,7 +12,7 @@ from git_advisor.research.direction import HALF_LIFE, action_tag, role
 from git_advisor.core.graph import Graph
 from git_advisor.research.graph_actions import observed_call_cycles
 from git_advisor.core.index import Index
-from git_advisor.research.placement import repo_path
+from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import compact_graph_id, scoped_paths
 from git_advisor.research.structure_embedding import coordinates, displacement
 
@@ -436,22 +436,27 @@ def load_or_mine(index: Index, scope: str = ".", through: str | None = None, *,
     return mine(index, scope, through, horizon=horizon)
 
 
-def cache_outcomes(database: Path, scope: str = ".", through: str | None = None, *,
+def store_cached_outcomes(connection: sqlite3.Connection, report: dict, horizon: int = DEFAULT_HORIZON) -> None:
+    """Persist an already-mined outcomes report into the additive `git_advisor_outcomes` table."""
+    connection.executescript(SCHEMA)
+    with connection:
+        connection.execute("DELETE FROM git_advisor_outcomes WHERE scope = ? AND horizon = ?", (report["scope"], horizon))
+        connection.executemany(
+            "INSERT INTO git_advisor_outcomes VALUES (?, ?, ?, ?, ?)",
+            [(report["scope"], horizon, row["position"], row["sha"],
+              json.dumps(row, separators=(",", ":"), sort_keys=True))
+             for row in report["outcomes"]],
+        )
+
+
+def cache_outcomes(database: Path, scope: str = ".", through: str | None = None,
                    horizon: int = DEFAULT_HORIZON) -> dict:
     """Compute and persist mined outcomes into the additive `git_advisor_outcomes` SQLite table."""
     with closing(sqlite3.connect(database)) as connection:
         connection.executescript(SCHEMA)
         report = mine(Index(connection), scope, through, horizon=horizon)
-        with connection:
-            connection.execute("DELETE FROM git_advisor_outcomes WHERE scope = ? AND horizon = ?", (report["scope"], horizon))
-            connection.executemany(
-                "INSERT INTO git_advisor_outcomes VALUES (?, ?, ?, ?, ?)",
-                [(report["scope"], horizon, row["position"], row["sha"],
-                  json.dumps(row, separators=(",", ":"), sort_keys=True))
-                 for row in report["outcomes"]],
-            )
+        store_cached_outcomes(connection, report, horizon)
     return report
-
 
 def causal_file_risk(mined: dict, cutoff_position: int, *,
                      half_life: int = HALF_LIFE, prior_strength: float = PRIOR_STRENGTH) -> dict:

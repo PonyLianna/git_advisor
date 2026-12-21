@@ -12,7 +12,7 @@ from time import monotonic
 
 from git_advisor.core.git import Repository, decode
 from git_advisor.research.graph_actions import observed_call_cycles, parse_operation, score
-from git_advisor.research.jepa_data import index_identity
+from git_advisor.core.index import index_identity
 from git_advisor.research.llm_review import DEFAULT_IMPACT_BUDGET, REPORT_SCHEMA, RESPONSE_SCHEMA, json_bytes, make_context, verified_context, verify_response
 from git_advisor.research.placement import required_text
 from git_advisor.research.planning import PlanningLog, packet_bytes, record, text_list

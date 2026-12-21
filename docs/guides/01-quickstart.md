@@ -8,13 +8,13 @@
 Если `pip` есть в окружении:
 
 ```bash
-pip install -e ".[embeddings]"
+pip install -e ".[embeddings,web]"
 ```
 
 Если `pip` нет (частая ситуация и на Windows), используйте `uv`:
 
 ```bash
-uv pip install -e ".[embeddings]"
+uv pip install -e ".[embeddings,web]"
 ```
 
 Проверка:

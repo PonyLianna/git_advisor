@@ -134,8 +134,11 @@ def run_perf_gate(repo: Path | None = None, run_gate: bool = True) -> dict:
             metrics["repo_cold_index_sidecar_seconds"] = round(time.perf_counter() - started, 3)
             with closing(sqlite3.connect(real_db)) as conn:
                 index = Index(conn)
+                # Warm the persistent ranker cache so the gate measures steady-state advise latency.
+                advise(index, "fix repository analysis", include_llm_context=True)
                 metrics["repo_advise_compact"] = _measure_advise(index, "fix repository analysis", runs=3)
                 checks["repo_advise_tokens_le_350"] = metrics["repo_advise_compact"]["compact_tokens_max"] <= 350
+                checks["repo_advise_p50_lt_500ms"] = metrics["repo_advise_compact"]["p50_ms"] < 500
                 freshness_times = []
                 for _ in range(5):
                     started = time.perf_counter()

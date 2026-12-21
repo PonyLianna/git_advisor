@@ -1,22 +1,15 @@
 """Token-budget engine: ranked units degrade Full -> Skeleton -> Dropped under a token cap."""
 
 from dataclasses import dataclass
-import re
 
 from .context_pack import estimate_tokens
 
 
 FILE_SHARE_PERCENT = 70.0
 
-_PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.DOTALL)
-_SECRET_RES = (
-    re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"),
-    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}"),
-)
-_BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE)
+from git_advisor.domain.normalization import SecretRedactor
+
+sanitize_secrets = SecretRedactor.redact
 
 
 @dataclass(frozen=True)
@@ -27,15 +20,6 @@ class BudgetUnit:
     group: str = ""
 
 
-def sanitize_secrets(text: str) -> str:
-    """Redact common credential shapes before returning snippets or documents to the caller."""
-    if not text:
-        return text
-    cleaned = _PRIVATE_KEY_RE.sub("[REDACTED PRIVATE KEY]", text)
-    for pattern in _SECRET_RES:
-        cleaned = pattern.sub("[REDACTED]", cleaned)
-    cleaned = _BEARER_RE.sub("Bearer [REDACTED]", cleaned)
-    return cleaned
 
 
 def _render(units: list[BudgetUnit], states: list[int]) -> str:

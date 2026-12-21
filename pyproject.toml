@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "git-advisor"
-version = "0.2.0"
-description = "A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP server)"
+version = "1.0.0"
+description = "A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP + local API)"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
 keywords = ["git", "static-analysis", "mcp", "refactoring", "test-selection", "llm-agent", "world-model"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -22,12 +22,22 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
     "Topic :: Software Development :: Version Control :: Git",
 ]
+dependencies = [
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+    "SQLAlchemy>=2,<3",
+    "typer>=0.12,<1",
+]
 
 [project.optional-dependencies]
 embeddings = ["numpy>=1.26,<3"]
 ml = ["numpy>=1.26,<3", "scikit-learn>=1.5,<2"]
 native = ["tree-sitter>=0.25,<0.28", "tree-sitter-c>=0.23,<0.25", "tree-sitter-cpp>=0.23,<0.24"]
-experiments = ["numpy>=1.26,<3", "torch>=2.2", "transformers>=4.40", "httpx>=0.27"]
+# Delivery adapters live behind extras; the core CLI/MCP stays light.
+db = ["SQLAlchemy>=2,<3"]
+cli = ["rich>=13,<15"]
+web = ["fastapi>=0.110,<1", "uvicorn>=0.29,<1"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1"]
 
 [project.urls]
 Homepage = "https://github.com/PonyLianna/git_advisor"
@@ -41,4 +51,13 @@ git-advisor = "git_advisor.__main__:main"
 include = ["git_advisor*"]
 
 [tool.setuptools.package-data]
-git_advisor = ["extractors/*.cjs", "viewer/web/*"]
+git_advisor = [
+    "extractors/*.cjs",
+    "viewer/web/*",
+    "viewer/web/src/*",
+    "viewer/web/src/api/*",
+    "viewer/web/src/components/*",
+    "viewer/web/src/features/*",
+    "viewer/web/styles/*",
+    "viewer/web/vendor/*",
+]

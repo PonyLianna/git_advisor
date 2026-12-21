@@ -5,7 +5,7 @@
 В окружении без `pip` используйте:
 
 ```bash
-uv pip install -e ".[embeddings]"
+uv pip install -e ".[embeddings,web]"
 ```
 
 Для сборки wheel:
@@ -71,4 +71,4 @@ python benchmarks/perf_gate.py
 python -m git_advisor --help
 ```
 
-Либо установите проект в текущее окружение (`uv pip install -e ".[embeddings]"`).
+Либо установите проект в текущее окружение (`uv pip install -e ".[embeddings,web]"`).

@@ -8,7 +8,7 @@ from math import gcd, isclose, sqrt
 from git_advisor.research.direction import similarity
 from git_advisor.core.graph import DIMENSIONS, ENCODER_VERSION, embed, embedding_delta
 from git_advisor.core.index import Index
-from git_advisor.research.jepa_data import index_identity
+from git_advisor.core.index import index_identity
 from git_advisor.research.placement import repo_path, required_text, under
 from git_advisor.research.structure_embedding import Coordinate, VERSION, coordinates, displacement, orientation
 

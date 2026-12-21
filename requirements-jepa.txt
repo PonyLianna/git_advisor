@@ -1,3 +1,0 @@
-# Canonical dependency definitions live in pyproject.toml under [project.optional-dependencies].
-# This file is kept because docs and error messages reference it by name. Run it from the repository root.
--e .[embeddings]

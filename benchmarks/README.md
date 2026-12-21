@@ -86,17 +86,6 @@ python benchmarks/space_bridge_probe.py --polyglot --eval-per-repo 100 \
     --output .benchmark_cache/gate2_polyglot_results.json
 ```
 
-## 6. Subsystem-Scoped JEPA Shock Tracking Ablation (Stage 5 / Gate 3)
-
-Evaluates per-subsystem drift-controlled latent state tracking ($z_t^{(m)} = (1 - \alpha)\hat{z}_t^{(m)} + \alpha z_t^{\text{obs},(m)}$) vs. a repo-wide Global JEPA control and non-JEPA causal baseline for SZZ revert/fix-followup risk prediction and shock-adaptive `select-tests` efficiency:
-
-```bash
-python benchmarks/subsystem_jepa_gate3.py \
-    --workdir .benchmark_cache/monorepo_clones \
-    --bridge-npz .benchmark_cache/space_bridge_cca.npz \
-    --output .benchmark_cache/gate3_results.json
-```
-
 ## 7. 34-Language Mega-Polyglot Benchmark (1,700 Strictly Causal Commits)
 
 Disk-safe, resumable causal benchmark spanning **34 distinct programming languages** across 5 paradigms (Web/Backend, Systems/Compilers, Enterprise/Mobile, Functional/Formal, Scientific/Infra — including `torvalds/linux`, `JetBrains/kotlin`, `oven-sh/bun`, `rust-lang/rust`, `openjdk/jdk`, `dotnet/runtime`, `facebook/react`, `jgm/pandoc`, `ocaml/ocaml`, `leanprover/lean4`, `JuliaLang/julia`, `cp2k/cp2k`, and `OpenZeppelin/openzeppelin-contracts`):
@@ -107,16 +96,3 @@ python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50 \
     --summary-out .benchmark_cache/polyglot_34_summary.json
 ```
 
-## 8. Export a Kaggle-Ready Testing Dataset Bundle
-
-Packages the verified strictly causal splits (`monorepo_causal_issues`, `monorepo_lexical_gap_challenge`, `polyglot12_train_anchors`, ground-truth-enriched `polyglot12_eval_queries`, `polyglot12_eval_candidate_files`, `polyglot34_leaderboard`, and `gate3_subsystem_jepa_ablation`) into CSV + JSONL + `dataset-metadata.json` + `README.md` + `.zip`:
-
-```bash
-python benchmarks/build_kaggle_dataset.py \
-    --kaggle-user <your-kaggle-username> \
-    --out-dir .benchmark_cache/kaggle_dataset \
-    --zip
-
-# Upload via Kaggle CLI (requires ~/.kaggle/kaggle.json)
-kaggle datasets create -p .benchmark_cache/kaggle_dataset
-```

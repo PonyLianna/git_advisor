@@ -15,7 +15,8 @@ from git_advisor.core.graph import embed
 from git_advisor.research.graph_actions import residual_history
 from git_advisor.research.impact_hurdle import NEIGHBORS, TextHistory, fit_hurdle, nearest
 from git_advisor.core.index import Index
-from git_advisor.research.jepa_data import Action, index_identity
+from git_advisor.core.index import index_identity
+from git_advisor.research.records import Action
 from git_advisor.research.placement import required_text, under
 from git_advisor.research.structure_embedding import coordinates, displacement
 

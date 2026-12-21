@@ -92,6 +92,10 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
 
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        connection.execute("PRAGMA temp_store=MEMORY")
+        connection.execute("PRAGMA cache_size=-32000")
+        connection.execute("PRAGMA mmap_size=134217728")
         connection.executescript(SCHEMA + DOCUMENT_SCHEMA + REUSE_SCHEMA)
         with connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -138,8 +142,22 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
             documents = capture(connection, repo, tip, tip_files if not prefixes else None)
             capture_catalog(connection, repo, tip, prefixes, tip_files)
 
+    try:
+        from git_advisor.advisor.outcomes import cache_outcomes
+        cache_outcomes(database, scope=".", through=tip, horizon=10)
+    except (OSError, ValueError, sqlite3.Error):
+        pass
     return {"database": str(database.resolve()), "first": shas[0], "tip": tip, "commits": len(shas),
             "indexed": len(shas) - reuse, "reused": reuse, "paths": list(prefixes), "documents": documents}
+
+
+def index_identity(index: "Index") -> dict:
+    stored = index.connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()
+    first = index.connection.execute("SELECT sha FROM git_advisor_snapshots ORDER BY position LIMIT 1").fetchone()
+    if stored is None or first is None:
+        raise ValueError("Index a repository before running this command.")
+    settings = json.loads(stored[0])
+    return {"first_revision": first["sha"], "extractor": settings["extractor"], "paths": settings["paths"]}
 
 
 class Index:

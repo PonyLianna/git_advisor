@@ -12,7 +12,8 @@ from git_advisor.core.graph import DIMENSIONS, ENCODER_VERSION, embed, embedding
 from git_advisor.core.index import Index
 from git_advisor.core.source import cache_documents, index_source, source_path_filters
 from git_advisor.research import structure_embedding
-from git_advisor.research.jepa_data import index_identity, learning_module, read_records
+from git_advisor.core.index import index_identity
+from git_advisor.research.records import learning_module, read_records
 from .common import positive, nonnegative, save_embedding_result, save_space, vector
 
 CORE_QUERY_COMMANDS = {"graph", "diff", "embed", "trajectory", "history", "inventory", "advise",

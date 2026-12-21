@@ -13,8 +13,8 @@ from git_advisor.core.graph import embed
 from git_advisor.research.graph_actions import delta_footprint
 from git_advisor.research.impact_hurdle import fit_hurdle
 from git_advisor.core.index import Index
-from git_advisor.research.jepa import features, fit
-from git_advisor.research.jepa_data import Action, index_identity
+from git_advisor.research.transition_model import features, fit
+from git_advisor.research.records import Action, index_identity
 from git_advisor.research.placement import planned_file_paths, under
 from git_advisor.research.project_clusters import cluster
 from git_advisor.research.project_space import build, group_directory, group_path, unit

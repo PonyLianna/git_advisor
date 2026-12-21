@@ -17,19 +17,11 @@ class ImportCompatibilityTests(unittest.TestCase):
         from git_advisor.extractors.base import Extractor as canonical_extractor
         from git_advisor.git import Repository as legacy_repo
         from git_advisor.extract import Extractor as legacy_extractor
-        from git_advisor.research.jepa_data import Action as canonical_action
-        from git_advisor.jepa_data import Action as legacy_action
 
         self.assertIs(legacy_advise, canonical_advise)
         self.assertIs(legacy_cycles, canonical_cycles)
         self.assertIs(legacy_repo, canonical_repo)
         self.assertIs(legacy_extractor, canonical_extractor)
-        self.assertIs(legacy_action, canonical_action)
-
-    def test_legacy_paths_are_isolated_from_research_package(self):
-        import git_advisor.jepa as legacy
-        import git_advisor.research.jepa as canonical
-        self.assertIs(legacy, canonical)
 
     def test_cli_parser_accepts_every_documented_command(self):
         cases = [
@@ -39,8 +31,6 @@ class ImportCompatibilityTests(unittest.TestCase):
             ["history"],
             ["inventory"],
             ["placement", "proposal.json"],
-            ["train-jepa"],
-            ["benchmark-jepa"],
             ["benchmark-plans", "cases.json"],
             ["prospective-capture", "request.json", "--output", "out.json"],
             ["prospective-score", "outcomes.json", "--output", "out.json"],

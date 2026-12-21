@@ -66,3 +66,6 @@ args = ["-m", "git_advisor", "mcp-serve"]
 
 `--read-only` отключает инструменты, которые запускают тесты/правки в песочнице
 (`verify_refactor`, `agent_loop`), оставляя только чтение и анализ.
+
+
+Пресет `review` (5 инструментов) используется по умолчанию в `git-advisor install` и рекомендуется для повседневной работы: он не платит токенами за полные 7 схем, оставляя `advise`, `select-tests`, `optimize-structure` и `gate` (плюс `list_indexes`).

@@ -1,6 +1,7 @@
-include LICENSE README.md requirements-*.txt
+include LICENSE README.md
 graft benchmarks
 graft docs
 graft fixtures
 graft tests
+graft git_advisor/viewer/web
 global-exclude __pycache__ *.py[cod]

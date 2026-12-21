@@ -5,13 +5,13 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import sqlite3
 
 import numpy as np
 
 from git_advisor.core.documents import read as read_documents
-from git_advisor.core.index import Index
-from git_advisor.research.jepa_data import index_identity
-from git_advisor.research.placement import repo_path, required_text
+from git_advisor.core.index import Index, index_identity
+from git_advisor.domain.normalization import repo_path, required_text
 from git_advisor.core.snapshots import json_sha256, load_commit_history, scoped_paths
 from git_advisor.advisor.calibration import abstention_status, fit_log_cqr_hurdle
 from git_advisor.advisor.budget import BudgetUnit, fit_units, sanitize_secrets
@@ -29,6 +29,12 @@ SCHEMA = "advisory-packet-v1"
 MAX_RANKER_HISTORY = 60
 SNIPPET_MAX_CHARS = 18000
 SNIPPET_MAX_TOKENS = 2000
+RANKER_CACHE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS git_advisor_ranker_cache (
+    cache_key TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+"""
 
 
 def _build_snippets(index: Index, sha: str, ranked_files: list[dict], tracked_files: int,
@@ -77,6 +83,81 @@ def _build_snippets(index: Index, sha: str, ranked_files: list[dict], tracked_fi
     snippets = [{"path": item["id"], "text": item["text"]}
                 for item in fitted["items"] if item["level"] != "dropped" and item["text"]]
     return snippets, fitted["truncation"]
+
+
+def _ranker_to_record(ranker: HybridImpactRanker) -> str:
+    return json.dumps({
+        "weights": [float(v) for v in ranker.weights],
+        "bias": float(ranker.bias),
+        "center": [float(v) for v in ranker.center],
+        "scale": [float(v) for v in ranker.scale],
+        "penalty": float(ranker.penalty),
+        "mode": ranker.mode,
+        "training_queries": int(ranker.training_queries),
+    }, separators=(",", ":"), sort_keys=True)
+
+
+def _ranker_from_record(raw: str) -> HybridImpactRanker:
+    data = json.loads(raw)
+    return HybridImpactRanker(
+        weights=np.asarray(data["weights"], dtype=float),
+        bias=float(data["bias"]),
+        center=np.asarray(data["center"], dtype=float),
+        scale=np.asarray(data["scale"], dtype=float),
+        penalty=float(data["penalty"]),
+        mode=str(data["mode"]),
+        training_queries=int(data["training_queries"]),
+    )
+
+
+def _ranker_cache_key(index: Index, base_sha: str, scope: str, horizon: int) -> str:
+    settings = index.settings()
+    return "|".join((base_sha, scope, str(settings.get("extractor", "")), str(horizon), str(MAX_RANKER_HISTORY)))
+
+
+def _load_cached_ranker(index: Index, base_sha: str, scope: str, horizon: int) -> HybridImpactRanker | None:
+    try:
+        key = _ranker_cache_key(index, base_sha, scope, horizon)
+        row = index.connection.execute(
+            "SELECT payload FROM git_advisor_ranker_cache WHERE cache_key = ?", (key,)
+        ).fetchone()
+        if row is None:
+            return None
+        return _ranker_from_record(row[0])
+    except (sqlite3.Error, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _store_cached_ranker(index: Index, base_sha: str, scope: str, horizon: int,
+                         ranker: HybridImpactRanker) -> None:
+    try:
+        key = _ranker_cache_key(index, base_sha, scope, horizon)
+        index.connection.execute(RANKER_CACHE_SCHEMA)
+        with index.connection:
+            index.connection.execute(
+                "INSERT OR REPLACE INTO git_advisor_ranker_cache (cache_key, payload) VALUES (?, ?)",
+                (key, _ranker_to_record(ranker)),
+            )
+    except sqlite3.Error:
+        # Read-only viewer connections cannot write; in-memory caching below still helps repeated calls.
+        pass
+
+
+_PROCESS_RANKER_CACHE: dict[str, HybridImpactRanker] = {}
+
+
+def _cached_ranker(index: Index, base: dict, scope: str, mined: dict, *,
+                   max_history: int = MAX_RANKER_HISTORY) -> HybridImpactRanker:
+    key = _ranker_cache_key(index, base["sha"], scope, mined.get("horizon", DEFAULT_HORIZON))
+    ranker = _PROCESS_RANKER_CACHE.get(key)
+    if ranker is None:
+        ranker = _load_cached_ranker(index, base["sha"], scope, mined.get("horizon", DEFAULT_HORIZON))
+    if ranker is None:
+        ranker = _fit_local_ranker(index, base["position"], scope, mined, max_history=max_history)
+        if ranker.mode == "learned_logistic":
+            _store_cached_ranker(index, base["sha"], scope, mined.get("horizon", DEFAULT_HORIZON), ranker)
+    _PROCESS_RANKER_CACHE[key] = ranker
+    return ranker
 
 
 def _fit_local_ranker(index: Index, base_position: int, scope: str, mined: dict,
@@ -224,7 +305,7 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
         documents=docs, embedder=embedder,
     )
 
-    ranker = _fit_local_ranker(index, base["position"], scope, mined) if train_ranker else HybridImpactRanker.default()
+    ranker = _cached_ranker(index, base, scope, mined) if train_ranker else HybridImpactRanker.default()
     ranked_files = ranker.rank(grounded["candidates"], risk_report["files"], top_k=top_k)
     subsystems = rollup_hierarchy(ranked_files)
 

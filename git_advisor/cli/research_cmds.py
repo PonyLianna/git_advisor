@@ -1,4 +1,4 @@
-"""Research/legacy CLI commands (JEPA, bubbles, prospective, project space, LLM review)."""
+"""Research/legacy CLI commands (bubbles, prospective, project space, LLM review)."""
 
 import argparse
 from contextlib import closing
@@ -9,7 +9,8 @@ import sqlite3
 from git_advisor.core.graph import DIMENSIONS, ENCODER_VERSION, embed, embedding_delta, graph_delta
 from git_advisor.core.index import Index
 from git_advisor.research import structure_embedding
-from git_advisor.research.jepa_data import index_identity, learning_module, model_path, read_records
+from git_advisor.core.index import index_identity
+from git_advisor.research.records import learning_module, model_path, read_records
 from git_advisor.research.placement import Proposal, evaluate
 from .common import positive, nonnegative, review_index, save_embedding_result, save_space, vector
 
@@ -19,22 +20,6 @@ def add_commands(commands, parser):
     placement.add_argument("proposal", type=Path, help="JSON proposal with at least two candidate locations")
     placement.add_argument("--revision", help="base commit SHA or prefix (defaults to the indexed tip)")
 
-    train = commands.add_parser("train-jepa", help="train a frozen-encoder predictor and evaluate a chronological holdout")
-    train.add_argument("--through", help="last indexed revision to include")
-    train.add_argument("--scope", default=".", help="shared repository-relative scope for every transition")
-    train.add_argument("--plans", type=Path, help="JSON array of supplied historical actions")
-    train.add_argument("--plan-eval", type=Path, help="JSON array of labeled holdout plan alternatives")
-    train.add_argument("--holdout", type=float, default=.25, help="fraction of latest transitions to hold out")
-    train.add_argument("--penalty", type=float, default=1.0, help="ridge regularization penalty")
-    train.add_argument("--model", type=Path, help="write the trained model here (default beside the index)")
-
-    benchmark = commands.add_parser("benchmark-jepa", help="run an expanding-window benchmark with chronological holdouts")
-    benchmark.add_argument("--scope", default=".", help="shared repository-relative scope for every transition")
-    benchmark.add_argument("--through", help="last indexed revision to include")
-    benchmark.add_argument("--plans", type=Path, help="JSON array of supplied historical actions")
-    benchmark.add_argument("--folds", type=positive, default=3, help="number of consecutive holdout blocks")
-    benchmark.add_argument("--initial", type=float, default=.4, help="fraction reserved for the first fit")
-    benchmark.add_argument("--penalty", type=float, default=1.0, help="ridge regularization penalty")
 
     feature_benchmark = commands.add_parser("benchmark-plans", help="replay pinned real feature plans against placement and forecast controls")
     feature_benchmark.add_argument("cases", type=Path, help="JSON with base, observed revision and labeled alternatives")
@@ -192,7 +177,7 @@ def add_commands(commands, parser):
     anomaly = commands.add_parser("anomaly-replay", help="inspect forecast errors, unusual movement, and recorded follow-ups")
     anomaly.add_argument("--scope", default=".", help="fixed repository-relative scope")
     anomaly.add_argument("--through", help="last indexed revision to include")
-    anomaly.add_argument("--benchmark", type=Path, help="benchmark-jepa report for the same timeline and scope")
+    anomaly.add_argument("--benchmark", type=Path, help="predictor benchmark report for the same timeline and scope")
     anomaly.add_argument("--cases", type=Path, help="reviewed incident ranges and later fixes or reverts")
     anomaly.add_argument("--top", type=positive, default=5, help="number of leading candidates per ranking")
     anomaly.add_argument("--horizon", type=positive, default=12, help="number of later commits to scan for counter-movement")
@@ -253,7 +238,7 @@ def query_index(index: Index, args: argparse.Namespace):
         learning_module()
         from git_advisor.research.bubble_forecast import benchmark, forecast
         from git_advisor.research import group_motion
-        from git_advisor.research.jepa_data import Action
+        from git_advisor.research.records import Action
         from git_advisor.research.placement import required_text
 
         if args.output is not None and args.output.resolve() == args.db.resolve():
@@ -338,36 +323,18 @@ def query_index(index: Index, args: argparse.Namespace):
         return {"file": str(args.output.resolve()), "revision": space["revision"], "entities": len(space["entities"]),
                 "links": len(space["links"]), "documents_cached": space["documents_cached"],
                 "proposal": space.get("proposal")}
-    if args.command in {"benchmark-jepa", "embedding-space"}:
+    if args.command == "embedding-space":
         model_module = learning_module()
         scope = args.scope.replace("\\", "/").strip("/") or "."
-        if args.command == "benchmark-jepa":
-            from git_advisor.research.benchmark import backtest
-
-            return backtest(index, args.through, scope, read_records(args.plans, "Historical actions"),
-                            args.folds, args.initial, args.penalty)
         from git_advisor.research.embedding_space import describe
 
         path = model_path(args.db)
         return describe(index, scope, model_module.load(path) if path.is_file() else None)
-    if args.command in {"train-jepa", "forecast"}:
+    if args.command == "forecast":
         model_module = learning_module()
         path = args.model or model_path(args.db)
-        if args.command == "forecast":
-            proposal = Proposal.parse(json.loads(args.proposal.read_text(encoding="utf-8-sig")))
-            return model_module.forecast(index, args.revision, proposal, model_module.load(path))
-        inputs = {file.resolve() for file in (args.db, args.plans, args.plan_eval) if file is not None}
-        if path.resolve() in inputs:
-            raise ValueError("Save the model to a path separate from the index and training inputs.")
-        plans = read_records(args.plans, "Historical actions")
-        cases = read_records(args.plan_eval, "Labeled plans")
-        scope = args.scope.replace("\\", "/").strip("/") or "."
-        model = model_module.train(index, args.through, scope, plans, args.holdout, args.penalty)
-        if cases:
-            model.metadata["evaluation"]["plan_ranking"] = model_module.evaluate_plans(index, cases, model)
-        model_module.save(model, path)
-        return {"artifact": str(path.resolve())} | {key: value for key, value in model.metadata.items()
-                                                   if key != "attachment_labels"}
+        proposal = Proposal.parse(json.loads(args.proposal.read_text(encoding="utf-8-sig")))
+        return model_module.forecast(index, args.revision, proposal, model_module.load(path))
 
 
 

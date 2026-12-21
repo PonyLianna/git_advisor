@@ -13,8 +13,8 @@ def add_commands(commands, parser):
                              help="install a non-blocking post-commit auto-index hook in the current repo")
     install_cmd.add_argument("--pre-commit-gate", action="store_true",
                              help="install a pre-commit hook running the fast gate --staged check")
-    install_cmd.add_argument("--preset", choices=("minimal", "review", "refactor", "full"), default="full",
-                             help="MCP tool preset to register (default full)")
+    install_cmd.add_argument("--preset", choices=("minimal", "review", "refactor", "full"), default="review",
+                             help="MCP tool preset to register (default review)")
     install_cmd.add_argument("--repo", type=Path, default=None,
                              help="repository for hooks (defaults to current directory)")
     mcp_cmd = commands.add_parser("mcp-serve", help="start a zero-dependency stdio MCP server exposing git_advisor tools to coding agents")

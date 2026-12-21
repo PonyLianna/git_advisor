@@ -22,7 +22,7 @@ JSON_TARGETS = {
 }
 
 
-def mcp_entry(preset: str = "full") -> dict:
+def mcp_entry(preset: str = "review") -> dict:
     if preset not in PRESETS:
         raise ValueError(f"Unknown MCP preset {preset!r}; choose one of {', '.join(PRESETS)}.")
     command = sys.executable or "python"
@@ -258,7 +258,7 @@ def install_pre_commit_gate(repo_dir: Path, *, dry_run: bool = False) -> dict:
 
 def install(target: str, *, dry_run: bool = False, with_hook: bool = False,
             repo_dir: Path | None = None, home: Path | None = None,
-            preset: str = "full", with_gate: bool = False) -> dict:
+            preset: str = "review", with_gate: bool = False) -> dict:
     target = target.strip().lower()
     if target not in TARGETS:
         raise ValueError(f"Unknown install target {target!r}; choose one of {', '.join(TARGETS)}.")

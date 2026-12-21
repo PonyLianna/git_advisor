@@ -9,7 +9,7 @@ import numpy as np
 
 from git_advisor.research.direction import action_tag
 from git_advisor.core.index import Index
-from git_advisor.research.placement import repo_path
+from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import load_commit_history
 from git_advisor.advisor.grounding import CoChangeHistory, build_candidate_pool
 from git_advisor.advisor.impact_ranker import HybridImpactRanker, _fit_logistic_irls, _weighted_log_loss, sigmoid

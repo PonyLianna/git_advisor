@@ -5,7 +5,7 @@ import numpy as np
 
 from git_advisor.core.graph import DIMENSIONS, ENCODER_VERSION, embed
 from git_advisor.core.index import Index
-from git_advisor.research.jepa_data import Action
+from git_advisor.research.records import Action
 from git_advisor.research.placement import Proposal
 
 
@@ -120,7 +120,7 @@ def space_record(scope: str, projection: Projection, observed: list[dict]) -> di
 
 
 def predict_space(index: Index, revision: str, model, change: Action | Proposal) -> dict:
-    from git_advisor.research.jepa import forecast
+    from git_advisor.research.transition_model import forecast
 
     base = index.find(revision)
     model.validate(index, base["position"])
