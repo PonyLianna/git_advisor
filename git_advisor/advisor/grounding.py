@@ -8,7 +8,7 @@ from typing import Callable
 
 from git_advisor.core.census import classify_file
 from git_advisor.core.dependency_paths import Hop, adjacency, distances_and_paths
-from git_advisor.research.direction import HALF_LIFE, role
+from git_advisor.core.direction import HALF_LIFE, role
 from git_advisor.core.documents import read as read_documents
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index

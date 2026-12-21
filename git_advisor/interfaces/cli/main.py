@@ -1,8 +1,4 @@
-"""Typer + Rich CLI for git-advisor product commands.
-
-Research/legacy commands continue to be served by `git_advisor.cli.main` through the thin
-dispatcher at the bottom of this module.
-"""
+"""Typer CLI for git-advisor product commands (analysis, MCP, installer, viewer)."""
 
 from __future__ import annotations
 
@@ -25,7 +21,7 @@ from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 PRODUCT_COMMANDS = {
     "index", "census", "advise", "mine-outcomes", "benchmark-outcomes", "optimize-structure",
     "verify-refactor", "select-tests", "agent-loop", "gate", "report", "graph", "diff",
-    "embed", "trajectory", "history", "inventory",
+    "embed", "trajectory", "history", "inventory", "install", "mcp-serve", "view",
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode="markdown")
@@ -344,7 +340,7 @@ def report_command(
 
 
 def _query(ctx: typer.Context, ns: SimpleNamespace) -> dict:
-    from git_advisor.cli.core_cmds import query_index
+    from git_advisor.interfaces.cli.query import query_index
 
     database = _database(ctx, ns.command)
     ns.db = database
@@ -414,6 +410,51 @@ def inventory_command(ctx: typer.Context, revision: str | None = typer.Argument(
     return _query(ctx, SimpleNamespace(command="inventory", revision=revision))
 
 
+
+@app.command("install")
+def install_command(
+    target: str = typer.Option(..., "--target", help="coding agent config to update"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="show planned changes without writing files"),
+    install_hook: bool = typer.Option(False, "--install-hook", "--post-commit-hook",
+                                      help="install a non-blocking post-commit auto-index hook"),
+    pre_commit_gate: bool = typer.Option(False, "--pre-commit-gate",
+                                         help="install a pre-commit hook running gate --staged"),
+    preset: str = typer.Option("review", "--preset", help="MCP tool preset to register"),
+    repo: Path | None = typer.Option(None, "--repo", help="repository for hooks (defaults to cwd)"),
+) -> dict:
+    from git_advisor.interfaces.cli.install import install
+
+    return install(target, dry_run=dry_run, with_hook=install_hook, repo_dir=repo,
+                   preset=preset, with_gate=pre_commit_gate)
+
+
+@app.command("mcp-serve")
+def mcp_serve_command(
+    ctx: typer.Context,
+    scope: str = typer.Option(".", "--scope", help="default repository-relative scope for tool calls"),
+    read_only: bool = typer.Option(False, "--read-only", help="expose only read-only planning tools"),
+    preset: str = typer.Option("full", "--preset", help="tool exposure preset"),
+) -> int:
+    from git_advisor.interfaces.mcp.server import serve_stdio
+
+    raw = (ctx.obj or {}).get("db")
+    default_db = Path(raw) if raw is not None and Path(raw).is_file() else None
+    return serve_stdio(default_db, default_scope=scope, read_only=read_only, preset=preset)
+
+
+@app.command("view")
+def view_command(
+    ctx: typer.Context,
+    port: int = typer.Option(0, "--port", min=0, max=65535, help="localhost port (0 chooses a free port)"),
+    no_open: bool = typer.Option(False, "--no-open", help="print the address without opening a browser"),
+    read_only: bool = typer.Option(False, "--read-only", help="serve only read-only product endpoints"),
+) -> int:
+    from git_advisor.viewer import serve
+
+    database = _database(ctx, "view")
+    serve(database, port, not no_open, forecast_only=read_only)
+    return 0
+
 def _detect_command(argv: list[str]) -> str | None:
     skip_next = False
     for token in argv:
@@ -434,10 +475,9 @@ def _detect_command(argv: list[str]) -> str | None:
 def run(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     command = _detect_command(args)
-    if command and command not in PRODUCT_COMMANDS:
-        from git_advisor.cli.main import main as legacy_main
-
-        return legacy_main(args)
+    if command is not None and command not in PRODUCT_COMMANDS:
+        print(f"git_advisor: unknown command {command!r}", file=sys.stderr)
+        return 1
     import typer as _typer
 
     try:

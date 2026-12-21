@@ -17,7 +17,7 @@ from git_advisor.advisor.calibration import abstention_status, fit_log_cqr_hurdl
 from git_advisor.advisor.budget import BudgetUnit, fit_units, sanitize_secrets
 from git_advisor.advisor.context_pack import pack_llm_context
 from git_advisor.advisor.dynamic_boundaries import scan_dynamic_boundaries
-from git_advisor.advisor.envelope import build_envelope
+from git_advisor.domain.envelope import build_envelope
 from git_advisor.advisor.freshness import check_index_freshness, read_sources
 from git_advisor.advisor.grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
 from git_advisor.advisor.impact_ranker import HybridImpactRanker, feature_matrix
@@ -332,8 +332,8 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     if ollama_model:
         anchor_paths = [row["path"] for row in grounded["anchors"][:4]]
         if anchor_paths:
-            from git_advisor.research.local_model import draft
-            from git_advisor.research.planning import compare
+            from git_advisor.core.local_model import draft
+            from git_advisor.advisor.plan_compare import compare
 
             draft_request = {
                 "base_sha": base["sha"], "scope": scope, "anchor_paths": anchor_paths,

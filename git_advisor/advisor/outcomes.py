@@ -8,13 +8,13 @@ from pathlib import Path, PurePosixPath
 import re
 import sqlite3
 
-from git_advisor.research.direction import HALF_LIFE, action_tag, role
+from git_advisor.core.direction import HALF_LIFE, action_tag, role
 from git_advisor.core.graph import Graph
-from git_advisor.research.graph_actions import observed_call_cycles
+from git_advisor.core.graph_actions import observed_call_cycles
 from git_advisor.core.index import Index
 from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import compact_graph_id, scoped_paths
-from git_advisor.research.structure_embedding import coordinates, displacement
+from git_advisor.core.structure_embedding import coordinates, displacement
 
 
 VERSION = "git-outcomes-v2"

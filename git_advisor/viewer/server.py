@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import socket
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Thread
 import webbrowser
 
 import uvicorn
@@ -12,20 +12,15 @@ import uvicorn
 from git_advisor.interfaces.api.app import create_app
 
 ASSETS = Path(__file__).with_name("web")
-CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
-FILES: dict[str, tuple[str, str]] = {}
 
 
 class Viewer:
     """Bind a localhost socket and serve the FastAPI app in a background thread."""
 
-    def __init__(self, database: Path, port: int, *, forecast_only: bool = False,
-                 reuse_checks: Path | None = None, read_only: bool = False):
+    def __init__(self, database: Path, port: int, *, read_only: bool = False, forecast_only: bool = False):
         self.database = Path(database).resolve()
-        self.forecast_only = forecast_only or read_only
+        self.forecast_only = bool(forecast_only or read_only)
         self.read_only = self.forecast_only
-        self.job = {"status": "idle"}
-        self.job_lock = Lock()
         if port == 0:
             probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -35,8 +30,7 @@ class Viewer:
         self.server_port = port
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}"
-        app = create_app(self.database, read_only=self.forecast_only, static_dir=ASSETS,
-                         reuse_checks=reuse_checks)
+        app = create_app(self.database, read_only=self.forecast_only, static_dir=ASSETS)
         config = uvicorn.Config(app, host="127.0.0.1", port=self.server_port, log_level="error",
                                 lifespan="off", access_log=False)
         self._server = uvicorn.Server(config)
@@ -61,10 +55,9 @@ class Viewer:
         self._closed = True
 
 
-def serve(database: Path, port: int, open_browser: bool, *, forecast_only: bool = False,
-          reuse_checks: Path | None = None) -> None:
-    with Viewer(database, port, forecast_only=forecast_only, reuse_checks=reuse_checks) as server:
-        service = "Forecast API" if forecast_only else "Project Graph"
+def serve(database: Path, port: int, open_browser: bool, *, forecast_only: bool = False) -> None:
+    with Viewer(database, port, forecast_only=forecast_only) as server:
+        service = "Read-only API" if forecast_only else "Project Graph"
         print(f"{service} is available at {server.url}", flush=True)
         if open_browser and not forecast_only:
             Thread(target=webbrowser.open, args=(server.url,), daemon=True).start()

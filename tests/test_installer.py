@@ -4,7 +4,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from git_advisor.installer import HOOK_MARKER, install, install_hook
+from git_advisor.interfaces.cli.install import HOOK_MARKER, install, install_hook
 
 
 def _git(repo: Path, *args: str) -> str:

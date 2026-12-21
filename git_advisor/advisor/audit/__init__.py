@@ -216,7 +216,7 @@ def optimize_structure(index: Index, *, revision: str | None = None, scope: str 
         gate = {"status": "caution", "reasons": ["graph_only_fallback"]}
         grounding = "low"
         gaps = 1
-    from git_advisor.advisor.envelope import build_envelope
+    from git_advisor.domain.envelope import build_envelope
 
     payload["envelope"] = build_envelope(confidence_gate=gate, grounding_confidence=grounding,
                                          problem_risk=None, coverage_gaps=gaps)

@@ -7,7 +7,7 @@ from statistics import mean, median
 
 import numpy as np
 
-from git_advisor.research.direction import action_tag
+from git_advisor.core.direction import action_tag
 from git_advisor.core.index import Index
 from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import load_commit_history

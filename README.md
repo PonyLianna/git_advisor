@@ -197,12 +197,12 @@ To verify generalization beyond Python, a single `HybridImpactRanker` was traine
 
 ---
 
-## Interactive Graph Viewer, Prospective Benchmarks & Advanced CLI
+## Interactive Graph Viewer, Operational Benchmarks & Advanced CLI
 
-`git_advisor` also ships a local localhost web viewer (`git-advisor --db repo.sqlite view`) with five product tabs (Advise & Impact, Graph & Topology, Audit & Refactor, Pre-Commit Gate & Tests, Corpus & Setup), index freshness and SCIP badges, dark/light themes, graph overlays, and a Research Lab menu for the legacy 3D embedding, placement, reuse, and plan-comparison tools. Everything is local HTML/CSS/vanilla JS served from `127.0.0.1` with `Content-Security-Policy: default-src 'self'` and zero external requests:
+`git_advisor` also ships a local localhost web viewer (`git-advisor --db repo.sqlite view`) with five product tabs (Advise & Impact, Graph & Topology, Audit & Refactor, Pre-Commit Gate & Tests, Corpus & Setup), index freshness and SCIP badges, dark/light themes, and interactive graph overlays. Everything is local HTML/CSS/vanilla JS served from `127.0.0.1` with `Content-Security-Policy: default-src 'self'` and zero external requests:
 
 ```bash
-# Open the interactive graph viewer (or --forecast-only for read-only agent API)
+# Open the interactive graph viewer (or --read-only for the read-only analysis API)
 git-advisor --db repo.sqlite view
 
 # Pre-cache causal SZZ outcomes (reverts, Fixes: trailers, symbol-overlap follow-ups)
@@ -214,11 +214,11 @@ git-advisor --db repo.sqlite benchmark-outcomes
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full unit test suite (173 tests, zero external services required)
+# Run the full unit test suite (133 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 
-For deeper documentation on the architecture graph, embeddings, prospective protocol, and local LLM plan review, see [docs/08-review-report/release.md](docs/08-review-report/release.md) and [docs/software-world-model.md](docs/software-world-model.md).
+For deeper documentation on the architecture graph, embeddings, and operational workflows, see [docs/contributing/architecture.md](docs/contributing/architecture.md) and [docs/README.md](docs/README.md).
 
 ---
 

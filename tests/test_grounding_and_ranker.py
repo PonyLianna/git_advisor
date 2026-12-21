@@ -18,7 +18,7 @@ from git_advisor.grounding import (
     sanitize_intent_text,
     weighted_query_terms,
 )
-from git_advisor.project_space import words
+from git_advisor.domain.normalization import TextNormalizer
 from git_advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix
 from git_advisor.index import Index, write_index
 
@@ -159,10 +159,10 @@ class GroundingAndRankerTests(unittest.TestCase):
         self.assertEqual(top, "src/vs/workbench/contrib/webview/browser/webviewElement.ts")
 
     def test_words_split_acronyms_and_strip_diacritics(self):
-        self.assertEqual(words("HTMLParser"), ["html", "parser"])
-        self.assertEqual(words("base64Encode"), ["base64", "encode"])
-        self.assertEqual(words("café"), ["cafe"])
-        self.assertEqual(words("ГибридныйРанкер"), ["гибридныйранкер"])
+        self.assertEqual(TextNormalizer.words("HTMLParser"), ["html", "parser"])
+        self.assertEqual(TextNormalizer.words("base64Encode"), ["base64", "encode"])
+        self.assertEqual(TextNormalizer.words("café"), ["cafe"])
+        self.assertEqual(TextNormalizer.words("ГибридныйРанкер"), ["гибридныйранкер"])
 
     def test_bare_code_identifiers_get_boosted_primary_weight(self):
         primary, body = weighted_query_terms("fix HybridImpactRanker and pack_llm_context MAX_COCHANGE_FILES")

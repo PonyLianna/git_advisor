@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import McpServer
+from git_advisor.interfaces.mcp.server import McpServer
 from git_advisor.advisor.breaking import detect_breaking_api, function_signatures
 from git_advisor.advisor.gate import gate
 from git_advisor.advisor.risk_model import structural_risk_axes

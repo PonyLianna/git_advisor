@@ -72,12 +72,10 @@ class ViewerConnectionTests(unittest.TestCase):
                     self.assertEqual({node["name"] for node in graph["nodes"]}, {".", "Example.java", "style.css"})
                     self.assertEqual({edge["relation"] for edge in graph["edges"]}, {"CONTAINS"})
                     self.assertEqual([node["name"] for node in graph["delta"]["added_nodes"]], ["style.css"])
-                    report = _call(viewer, "/api/placement", {"revision": graph["revision"], "proposal": {
-                        "intent": "Add an extra tracked asset", "component_type": "asset", "kind": "file",
-                        "candidates": [".", "style.css"],
-                    }})
-                    self.assertEqual(report["revision"], graph["revision"])
-                    self.assertEqual(report["history_transitions"], 0)
+                    with self.assertRaises(HTTPError) as removed:
+                        _call(viewer, "/api/placement", {})
+                    self.assertEqual(removed.exception.code, 404)
+                    removed.exception.close()
                 finally:
                     viewer.shutdown()
                     thread.join()
@@ -210,8 +208,11 @@ class ViewerV2ApiTests(unittest.TestCase):
                         _call(viewer, route)
                     self.assertEqual(rejected.exception.code, 404)
                     rejected.exception.close()
-                context = _call(viewer, "/api/forecast/context")
-                self.assertEqual(context["schema"], "forecast-context-v1")
+                for removed in ("/api/forecast/context", "/api/placement", "/api/reuse", "/api/planning/packet?id=x"):
+                    with self.assertRaises(HTTPError) as rejected:
+                        _call(viewer, removed)
+                    self.assertEqual(rejected.exception.code, 404)
+                    rejected.exception.close()
             finally:
                 viewer.shutdown()
                 thread.join()

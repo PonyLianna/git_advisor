@@ -4,10 +4,6 @@ import time
 import unittest
 from unittest.mock import patch
 
-import git_advisor.advisor.advise  # noqa: F401
-import git_advisor.advisor.gate  # noqa: F401
-import git_advisor.advisor.test_selector  # noqa: F401
-import git_advisor.advisor.verifier  # noqa: F401
 from git_advisor.application.advise import AdviseService
 from git_advisor.application.audit.service import AuditService
 from git_advisor.application.gate import GateService

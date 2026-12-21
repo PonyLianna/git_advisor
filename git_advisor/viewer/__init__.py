@@ -1,5 +1,5 @@
 """Interactive local graph viewer (FastAPI/uvicorn adapter)."""
 
-from .server import ASSETS, CSP, FILES, Viewer, serve
+from .server import ASSETS, Viewer, serve
 
-__all__ = ["ASSETS", "CSP", "FILES", "Viewer", "serve"]
+__all__ = ["ASSETS", "Viewer", "serve"]

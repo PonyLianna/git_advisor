@@ -3,9 +3,8 @@
 from collections import Counter
 from math import acos, degrees, sqrt
 
-from git_advisor.research.direction import similarity
+from git_advisor.core.direction import similarity
 from git_advisor.core.graph import Graph
-
 
 VERSION = "exact-structure-v1"
 Coordinate = tuple[str, ...]

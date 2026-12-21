@@ -14,7 +14,7 @@ from git_advisor.core.snapshots import json_sha256
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.domain.normalization import repo_path
 from git_advisor.advisor.breaking import breaking_summary, detect_breaking_api
-from git_advisor.advisor.envelope import build_envelope
+from git_advisor.domain.envelope import build_envelope
 from git_advisor.advisor.freshness import read_sources
 from git_advisor.advisor.risk_model import structural_risk_axes
 

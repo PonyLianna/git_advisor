@@ -37,7 +37,7 @@ from git_advisor.advisor.calibration import LogCQRHurdle, fit_log_cqr_hurdle
 from git_advisor.advisor.context_pack import estimate_tokens
 from git_advisor.advisor.grounding import BM25Index, CoChangeHistory, content_tokens
 from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, feature_matrix
-from git_advisor.direction import HALF_LIFE, role
+from git_advisor.core.direction import HALF_LIFE, role
 from git_advisor.snapshots import CommitEntry
 
 

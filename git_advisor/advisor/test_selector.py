@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 import sys
 
-from git_advisor.research.direction import HALF_LIFE
+from git_advisor.core.direction import HALF_LIFE
 from git_advisor.core.census import classify_file
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
@@ -392,7 +392,7 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
         gate = {"status": "caution", "reasons": ["no_matching_tests"]}
         grounding = "low" if target_files else "none"
         gaps = 1
-    from .envelope import build_envelope
+    from git_advisor.domain.envelope import build_envelope
 
     payload["envelope"] = build_envelope(confidence_gate=gate, grounding_confidence=grounding,
                                          problem_risk=None, coverage_gaps=gaps)

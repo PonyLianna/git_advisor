@@ -5,7 +5,7 @@ from math import ceil, expm1, floor, log1p
 
 import numpy as np
 
-from git_advisor.research.impact_hurdle import INTERVAL_LEVEL, MIN_CALIBRATION, NEIGHBORS, TextHistory, nearest
+from git_advisor.core.hurdle import INTERVAL_LEVEL, MIN_CALIBRATION, NEIGHBORS, TextHistory, nearest
 
 
 VERSION = "log-cqr-aci-v1"

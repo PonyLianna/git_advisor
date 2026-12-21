@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from threading import Lock, Thread
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
 
 from git_advisor.application.advise import AdviseService
 from git_advisor.application.audit.service import AuditService
@@ -32,29 +30,22 @@ from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
 SERVICE_VERSION = "1.0.0"
 CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
-READ_ONLY_GET_ALLOWED = {"/api/forecast/context", "/api/status", "/docs", "/openapi.json", "/redoc"}
-READ_ONLY_POST_ALLOWED = {"/api/forecast", "/api/advise", "/api/optimize-structure", "/api/select-tests"}
+READ_ONLY_GET_ALLOWED = {"/api/status", "/docs", "/openapi.json", "/redoc"}
+READ_ONLY_POST_ALLOWED = {"/api/advise", "/api/optimize-structure", "/api/select-tests"}
+REMOVED_ROUTE_PREFIXES = (
+    "/api/placement", "/api/reuse", "/api/planning", "/api/forecast", "/api/embedding-space",
+    "/api/project-space", "/api/project-clusters", "/api/group-motion", "/api/bubble-forecast",
+    "/api/train-predictor", "/api/project-documents",
+)
 
 
-class PlacementRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    revision: str | None = None
-    proposal: dict
-
-
-def create_app(database: Path | str, *, read_only: bool = False, static_dir: Path | None = None,
-               reuse_checks: Path | None = None) -> FastAPI:
-    from git_advisor.research.planning import PlanningLog
-    from git_advisor.research.reuse import load_examples
-
+def create_app(database: Path | str, *, read_only: bool = False, static_dir: Path | None = None) -> FastAPI:
     db_path = Path(database).expanduser().resolve()
     app = FastAPI(title="git-advisor", version=SERVICE_VERSION, docs_url="/docs", redoc_url=None)
     state: dict[str, Any] = {
         "database": db_path,
         "read_only": read_only,
         "job": {"status": "idle"},
-        "planning_log": PlanningLog(db_path.with_suffix(".planning.sqlite")),
-        "reuse_examples": load_examples(reuse_checks),
     }
     lock = Lock()
 
@@ -64,6 +55,9 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
     @app.middleware("http")
     async def security_and_mode_guard(request: Request, call_next):
         path = request.url.path
+        if any(path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "?")
+               for prefix in REMOVED_ROUTE_PREFIXES):
+            return JSONResponse(status_code=404, content={"error": "This legacy research endpoint has been removed."})
         if request.method != "GET" and request.headers.get("origin"):
             origin = request.headers["origin"]
             host = request.headers.get("host", "")
@@ -429,74 +423,6 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
             state["job"] = {"status": "running", "kind": "index"}
         Thread(target=worker, daemon=True).start()
         return JSONResponse(status_code=202, content={"status": "running"})
-
-    @app.post("/api/placement")
-    def placement(body: PlacementRequest) -> dict:
-        from git_advisor.research.placement import Proposal, evaluate
-
-        proposal = Proposal.parse(body.proposal)
-        with make_uow(read=True) as uow:
-            report = evaluate(uow.index, body.revision, proposal)
-        report["forecast"] = {"status": "not_trained"}
-        return report
-
-    @app.post("/api/reuse")
-    def reuse(body: dict = Body(...)) -> dict:
-        from git_advisor.core.source import reuse_catalog
-        from git_advisor.research.reuse import ReusePlan, shortlist
-
-        plan = ReusePlan.from_record(body)
-        with make_uow(read=True) as uow:
-            index = uow.index
-            row = index.find(plan.revision)
-            sha, graph = row["sha"], index.graph(row)
-            settings = index.settings()
-            source = settings.get("source_name", settings.get("git_dir"))
-            catalog = reuse_catalog(index, sha, settings)
-        return shortlist(replace(plan, revision=sha), catalog, graph, source, sha, state["reuse_examples"])
-
-    @app.post("/api/planning/compare")
-    def planning_compare(body: dict = Body(...)) -> dict:
-        from git_advisor.research.planning import compare
-
-        with make_uow(read=True) as uow:
-            result = compare(uow.index, body, state["reuse_examples"])
-        return state["planning_log"].save(result)
-
-    @app.post("/api/planning/decision")
-    def planning_decision(body: dict = Body(...)) -> dict:
-        return state["planning_log"].decide(body)
-
-    @app.get("/api/planning/packet")
-    def planning_packet(id: str = Query(...)) -> dict:
-        return state["planning_log"].read(id)
-
-    @app.get("/api/forecast/context")
-    def forecast_context() -> dict:
-        from git_advisor.core.index import index_identity
-
-        with make_uow(read=True) as uow:
-            return {
-                "schema": "forecast-context-v1",
-                "base_sha": uow.index.find(None)["sha"],
-                "index": index_identity(uow.index),
-            }
-
-    @app.post("/api/forecast")
-    def forecast_route(body: dict = Body(...)):
-        from git_advisor.core.artifacts import record_bytes
-        from git_advisor.research.placement import repo_path
-        from git_advisor.research.prospective import forecast
-
-        if "request" not in body:
-            raise HTTPException(status_code=400, detail="Provide a forecast request with optional scope, depth, and clusters.")
-        depth = body.get("depth", 3)
-        count = body.get("clusters")
-        if type(depth) is not int or depth < 1 or (count is not None and (type(count) is not int or count < 2)):
-            raise HTTPException(status_code=400, detail="Use a positive module depth and at least two groups if a group count is supplied.")
-        with make_uow(read=True) as uow:
-            result = forecast(uow.index, body["request"], repo_path(body.get("scope", ".")), depth, count)
-        return Response(content=record_bytes(result), media_type="application/json")
 
     static_path = static_dir or Path(__file__).resolve().parents[2] / "viewer" / "web"
     if static_path.is_dir():

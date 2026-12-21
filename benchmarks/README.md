@@ -2,7 +2,7 @@
 
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
-## 1. Unit & Integration Test Suite (Offline, 173 tests)
+## 1. Unit & Integration Test Suite (Offline, 133 tests)
 
 Verifies every core subsystem (`advise`, `LogCQRHurdle + ACI`, `HybridImpactRanker`, `optimize-structure`, `select-tests`, `verify-refactor`, `agent-loop`, `mcp-serve`, and the local viewer):
 
@@ -12,7 +12,15 @@ python -m unittest discover -s tests -v
 
 > On Windows, setting `OPENBLAS_NUM_THREADS=1` avoids OpenBLAS thread-pool exhaustion when running subprocess-heavy tests.
 
-## 2. Live Stdio MCP Benchmark (Offline + Optional OSS)
+## 2. Performance Gate (Offline, real repo)
+
+```bash
+python benchmarks/perf_gate.py --repo .
+```
+
+Verifies incremental index reuse, token budgets, advise latency (synthetic + real repository), freshness, and gate latency (9 checks; expects `passed: true`).
+
+## 3. Live Stdio MCP Benchmark (Offline + Optional OSS)
 
 Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 7 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
 
@@ -24,7 +32,7 @@ python benchmarks/mcp_benchmark.py
 python benchmarks/mcp_benchmark.py --oss --output mcp_results.json
 ```
 
-## 3. Cross-Repository Zero-Shot Transfer Benchmark (Python → 7 Unseen Languages)
+## 4. Cross-Repository Zero-Shot Transfer Benchmark (Python → 7 Unseen Languages)
 
 Trains a single `HybridImpactRanker` strictly on 6 Python repositories (`pytest`, `flask`, `httpx`, `click`, `packaging`, `fastapi-template`), then evaluates strictly causal zero-shot transfer (`commits < t`, files existing before `t`) and online `LogCQRHurdle + ACI` coverage across 7 unseen non-Python repos (`openjdk/jdk`, `DrKLO/Telegram`, `microsoft/vscode`, `reactos/reactos`, `mrdoob/three.js`, `eclipse-theia/theia`, `dw-0/kiauh`):
 
@@ -40,7 +48,7 @@ Notes:
 - Clones use `git clone --bare --filter=blob:none --single-branch` (metadata-only, lightweight) into a temporary directory that is cleaned up automatically unless `--workdir <dir> --keep-clones` is passed.
 - Because repositories advance on GitHub over time, exact percentages may shift slightly if run against newer `HEAD` commits, while the relative ranking (`ZeroShot-PY > BM25` and `LogCQR + ACI ~90%+` coverage) remains reproducible.
 
-## 4. Monorepo Causal Issue-Anchored Benchmark (Stage 1–2 / Gate 1)
+## 5. Monorepo Causal Issue-Anchored Benchmark (Stage 1–2 / Gate 1)
 
 Tests whether replacing terse monorepo commit titles (`"Fix #241912"`, `"8341234: Fix C2 crash"`) with strictly pre-commit issue descriptions (`created_at < first_fix_commit_at`, OpenJDK JBS changelog rollback, excluding GitHub PRs) raises Hit@5 on `microsoft/vscode` and `openjdk/jdk`, and freezes the remaining lexical-gap misses for Stage 3:
 
@@ -56,7 +64,7 @@ python benchmarks/eval_monorepo_issues.py \
     --lexical-gap-out .benchmark_cache/gate1_lexical_gap_misses.jsonl
 ```
 
-## 5. Cross-Modal Space Alignment Probe (Stage 3–4 / Gate 2 — Monorepo & 12-Language Polyglot)
+## 6. Cross-Modal Space Alignment Probe (Stage 3–4 / Gate 2 — Monorepo & 12-Language Polyglot)
 
 Fits pure-NumPy PCA, Orthogonal Procrustes + scale (*Plato's Key*), Ridge-Regularized CCA, and 3 mandatory controls (`raw_unaligned`, `random_orthogonal`, `ridge_projection`) strictly on training-only repository anchors, runs an orthogonal residual check, exports a frozen `.npz` artifact, and evaluates strictly held-out Gate 2 performance across **either** `openjdk/jdk` + `microsoft/vscode` causal issues **or** all **12 unseen languages** (`Python`, `Rust`, `C++`, `C`, `C#`, `Java`, `Kotlin`, `TypeScript`, `JavaScript`, `Go`, `Ruby`, `PHP`):
 

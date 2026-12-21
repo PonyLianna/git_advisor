@@ -6,7 +6,6 @@ from git_advisor.advisor.calibration import LogCQRHurdle, abstention_status, fit
 from git_advisor.advisor.context_pack import estimate_tokens, pack_llm_context, render_prompt_text
 from git_advisor.advisor.grounding import BM25Index, CoChangeHistory, build_candidate_pool, ground_from_index, rollup_hierarchy
 from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, candidate_features, feature_matrix, fit_optional_gbdt
-from git_advisor.advisor.mcp_server import McpServer, serve_stdio
 from git_advisor.advisor.outcomes import DEFAULT_HORIZON, cache_outcomes, causal_file_risk, load_cached_outcomes, load_or_mine, mine
 from git_advisor.advisor.risk_model import RISK_FEATURE_NAMES, CommitRiskModel, bayesian_risk_estimate, benchmark_outcomes, churn_risk_estimate, shift_aware_risk
 from git_advisor.advisor.structure_audit import LLM_PLAN_SCHEMA, SCHEMA as STRUCTURE_OPT_SCHEMA, detect_cycles, detect_dead_code, detect_duplicates, detect_misplacements, optimize_structure
@@ -15,7 +14,7 @@ from git_advisor.advisor.verifier import SCHEMA as VERIFICATION_SCHEMA, apply_ed
 
 __all__ = [
     "ADVISORY_SCHEMA", "AGENT_LOOP_SCHEMA", "BM25Index", "CoChangeHistory", "CommitRiskModel", "DEFAULT_HORIZON",
-    "FEATURE_NAMES", "HybridImpactRanker", "LLM_PLAN_SCHEMA", "LogCQRHurdle", "McpServer", "RISK_FEATURE_NAMES",
+    "FEATURE_NAMES", "HybridImpactRanker", "LLM_PLAN_SCHEMA", "LogCQRHurdle", "RISK_FEATURE_NAMES",
     "STRUCTURE_OPT_SCHEMA", "TEST_SELECTION_SCHEMA", "VERIFICATION_SCHEMA", "abstention_status",
     "advise", "apply_edits", "bayesian_risk_estimate", "benchmark_outcomes", "build_candidate_pool",
     "build_edit_prompt_context", "build_test_command", "cache_outcomes", "candidate_features", "causal_file_risk",
@@ -24,5 +23,5 @@ __all__ = [
     "ground_from_index", "is_runnable_test_file", "load_cached_outcomes", "load_or_mine",
     "load_verifications", "mine", "ollama_edit_proposer", "optimize_structure", "pack_llm_context",
     "record_verification", "render_prompt_text", "rollup_hierarchy", "run_agent_loop", "select_tests",
-    "serve_stdio", "shift_aware_risk", "verify_refactor",
+    "shift_aware_risk", "verify_refactor",
 ]

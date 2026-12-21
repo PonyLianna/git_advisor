@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from git_advisor.core.index import Index, index_identity
-from git_advisor.research.local_model import DEFAULT_PORT, array_schema, chat, object_schema
+from git_advisor.core.local_model import DEFAULT_PORT, array_schema, chat, object_schema
 from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.advisor.context_pack import estimate_tokens

@@ -1,10 +1,8 @@
-"""Backward-compatibility checks for legacy import paths and CLI subcommands."""
+"""Compatibility checks for live legacy module aliases and product CLI entry point."""
 
 import subprocess
 import sys
 import unittest
-
-from git_advisor.cli import main as cli_main
 
 
 class ImportCompatibilityTests(unittest.TestCase):
@@ -23,58 +21,22 @@ class ImportCompatibilityTests(unittest.TestCase):
         self.assertIs(legacy_repo, canonical_repo)
         self.assertIs(legacy_extractor, canonical_extractor)
 
-    def test_cli_parser_accepts_every_documented_command(self):
-        cases = [
-            ["index", "repo"],
-            ["census", "repo"],
-            ["view"],
-            ["history"],
-            ["inventory"],
-            ["placement", "proposal.json"],
-            ["benchmark-plans", "cases.json"],
-            ["prospective-capture", "request.json", "--output", "out.json"],
-            ["prospective-score", "outcomes.json", "--output", "out.json"],
-            ["prospective-decide", "manifest.json", "--output", "out.json"],
-            ["prospective-compare", "manifest.json", "--output", "out.json"],
-            ["llm-review", "export", "--request", "req.json", "--output", "out.json"],
-            ["optimize-embedding", "request.json"],
-            ["embedding-space"],
-            ["project-space"],
-            ["project-fit", "space.json", "intent"],
-            ["project-clusters", "space.json"],
-            ["benchmark-clusters", "space.json"],
-            ["compare-group-sizes", "report.json"],
-            ["forecast-bubble", "intent"],
-            ["benchmark-bubbles"],
-            ["group-motion"],
-            ["benchmark-group-motion"],
-            ["change-direction", "plan.json"],
-            ["graph-direction"],
-            ["benchmark-direction"],
-            ["anomaly-replay"],
-            ["benchmark-structure"],
-            ["benchmark-structure-forecast"],
-            ["forecast", "proposal.json"],
-            ["advise", "intent"],
-            ["mine-outcomes"],
-            ["benchmark-outcomes"],
-            ["optimize-structure"],
-            ["verify-refactor"],
-            ["select-tests"],
-            ["agent-loop"],
-            ["gate", "--staged"],
-            ["report"],
-            ["mcp-serve"],
-            ["graph"],
-            ["diff", "before", "after"],
-            ["embed"],
-            ["trajectory"],
-            ["install", "--target", "claude"],
-        ]
-        for argv in cases:
-            with self.subTest(command=argv[0]):
-                parsed = cli_main.arguments(["--db", "index.sqlite", *argv])
-                self.assertEqual(parsed.command, argv[0])
+    def test_removed_research_and_legacy_cli_modules_are_gone(self):
+        base = "git_advisor"
+        removed = (".".join((base, "research")), ".".join((base, "cli")),
+                   ".".join((base, "advisor", "mcp_server")), ".".join((base, "advisor", "envelope")),
+                   ".".join((base, "viewer", "app")))
+        for name in removed:
+            with self.assertRaises(ModuleNotFoundError, msg=name):
+                __import__(name)
+
+    def test_cli_help_lists_product_commands(self):
+        result = subprocess.run([sys.executable, "-m", "git_advisor", "--help"], capture_output=True,
+                                text=True, check=False, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for command in ("index", "advise", "optimize-structure", "select-tests", "verify-refactor",
+                        "agent-loop", "gate", "report", "mcp-serve", "install", "view", "trajectory"):
+            self.assertIn(command, result.stdout)
 
     def test_package_import_does_not_require_numpy_or_tree_sitter(self):
         result = subprocess.run(

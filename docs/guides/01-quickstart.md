@@ -78,8 +78,7 @@ python -m git_advisor --db repo.sqlite view
 
 Вьюер открывается на `127.0.0.1` и работает без сборки и CDN. В шапке — переключатель
 индексов, бейджи **Freshness** (кнопка **Re-index** появляется при отставании) и **SCIP / AST only**,
-переключатель тёмной/светлой темы и меню **Research Lab** (3D project space, embeddings,
-placement, reuse planner, compare plans — старые маршруты `/reuse` и `/planning` сохранены).
+переключатель тёмной/светлой темы и вкладки продуктовых сценариев.
 
 Пять вкладок:
 
@@ -103,5 +102,5 @@ placement, reuse planner, compare plans — старые маршруты `/reus
    Codex, Cursor и Hermes (готовый JSON/TOML/YAML-сниппет и CLI-команда, кнопка Copy).
 
 Горячие клавиши: `/` — поиск по узлам, `1–5` — вкладки, `F` — Fit, `Esc` — сброс фокуса.
-В режиме `--forecast-only` мутирующие кнопки и маршруты (`connect`, `verify-refactor`, `gate`,
+В режиме `--read-only` мутирующие кнопки и маршруты (`connect`, `verify-refactor`, `gate`,
 `exclude`, `reindex`, переключение индексов) скрыты и возвращают 404/403 на сервере.
