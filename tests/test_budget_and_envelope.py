@@ -10,10 +10,10 @@ import unittest
 from unittest.mock import patch
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import advise, optimize_structure, select_tests
+from git_advisor.application import advise, optimize_structure, select_tests
 from git_advisor.interfaces.mcp.server import McpServer
-from git_advisor.advisor.budget import BudgetUnit, FILE_SHARE_PERCENT, fit_units, sanitize_secrets
-from git_advisor.advisor.context_pack import estimate_tokens
+from git_advisor.application.budget import BudgetUnit, FILE_SHARE_PERCENT, fit_units, sanitize_secrets
+from git_advisor.application.context_pack import estimate_tokens
 from git_advisor.domain.envelope import SCHEMA as ENVELOPE_SCHEMA, TIERS, build_envelope, confidence_factors, confidence_tier
 from git_advisor.core.git import Repository
 from git_advisor.core.index import Index, write_index

@@ -24,7 +24,7 @@ from benchmarks.cross_repo_transfer import (
     score_ranking,
 )
 from benchmarks.eval_monorepo_issues import REPO_DIR_MAP, load_or_train_python_ranker
-from git_advisor.advisor.impact_ranker import HybridImpactRanker
+from git_advisor.application.impact_ranker import HybridImpactRanker
 from benchmarks.space_bridge import (
     SpaceBridge,
     encode_file_structural,

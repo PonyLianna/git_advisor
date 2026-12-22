@@ -173,7 +173,7 @@ def mine_outcomes_command(
     from git_advisor.core.artifacts import write_record
 
     if cache:
-        from git_advisor.advisor.outcomes import cache_outcomes
+        from git_advisor.application.outcomes import cache_outcomes
 
         result = cache_outcomes(database, scope, through, horizon=horizon)
     else:
@@ -197,7 +197,7 @@ def benchmark_outcomes_command(
 ) -> dict:
     database = _database(ctx, "benchmark-outcomes")
     from git_advisor.core.artifacts import write_record
-    from git_advisor.advisor.risk_model import benchmark_outcomes
+    from git_advisor.application.risk_model import benchmark_outcomes
 
     with _uow(database) as uow:
         result = benchmark_outcomes(

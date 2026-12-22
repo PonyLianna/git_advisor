@@ -2,7 +2,7 @@
 
 import ast
 
-from git_advisor.advisor.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
+from git_advisor.application.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
 from git_advisor.core.graph import Graph, graph_delta
 
 

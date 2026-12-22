@@ -16,11 +16,11 @@ from git_advisor.core.index import Index, index_identity
 from git_advisor.domain.normalization import repo_path
 from git_advisor.domain.normalization import words
 from git_advisor.core.snapshots import json_sha256
-from git_advisor.advisor.calibration import fit_log_cqr_hurdle
-from git_advisor.advisor.context_pack import estimate_tokens
-from git_advisor.advisor.grounding import CoChangeHistory, subsystem_for
-from git_advisor.advisor.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
-from git_advisor.advisor.risk_model import shift_aware_risk
+from git_advisor.application.calibration import fit_log_cqr_hurdle
+from git_advisor.application.context_pack import estimate_tokens
+from git_advisor.application.grounding import CoChangeHistory, subsystem_for
+from git_advisor.application.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
+from git_advisor.application.risk_model import shift_aware_risk
 
 NON_ARCHITECTURAL_ROOTS = frozenset({"benchmarks", "scripts"})
 

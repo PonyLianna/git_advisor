@@ -162,7 +162,7 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
             documents = capture(connection, repo, tip, tip_files if not prefixes else None)
 
     try:
-        from git_advisor.advisor.outcomes import cache_outcomes
+        from git_advisor.application.outcomes import cache_outcomes
         cache_outcomes(database, scope=".", through=tip, horizon=10)
     except (OSError, ValueError, sqlite3.Error):
         pass

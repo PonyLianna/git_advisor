@@ -11,8 +11,8 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import LLM_PLAN_SCHEMA, STRUCTURE_OPT_SCHEMA, optimize_structure
-from git_advisor.advisor.structure_audit import _collect_graph_call_info, detect_cycles, detect_dead_code
+from git_advisor.application import LLM_PLAN_SCHEMA, STRUCTURE_OPT_SCHEMA, optimize_structure
+from git_advisor.application.audit import _collect_graph_call_info, detect_cycles, detect_dead_code
 from git_advisor.git import Repository
 from git_advisor.graph import Graph
 from git_advisor.index import Index, write_index
@@ -361,7 +361,7 @@ class StructureOptimizationTests(unittest.TestCase):
 
 class TopologySignalTests(unittest.TestCase):
     def test_god_nodes_excludes_file_nodes_and_one_edge_stubs(self):
-        from git_advisor.advisor.audit.topology import god_nodes
+        from git_advisor.application.audit.topology import god_nodes
 
         graph = Graph()
         file_key = graph.add_node("file:pkg/hub.py", "file", "hub.py", "pkg/hub.py", 1)
@@ -380,7 +380,7 @@ class TopologySignalTests(unittest.TestCase):
         self.assertTrue(all(row["degree"] >= 2 for row in gods))
 
     def test_surprising_connections_finds_sole_cross_module_bridge(self):
-        from git_advisor.advisor.audit.topology import surprising_connections
+        from git_advisor.application.audit.topology import surprising_connections
 
         graph = Graph()
         graph.add_node("a_fn", "function", "a_fn", "mod_a/core.py", 1)
@@ -394,7 +394,7 @@ class TopologySignalTests(unittest.TestCase):
         self.assertEqual(bridges[0]["reason"], "sole_bridge")
 
     def test_empty_graph_graph_report_is_valid_markdown(self):
-        from git_advisor.advisor.audit.topology import EDGE_SOURCE_BUCKETS, render_markdown
+        from git_advisor.application.audit.topology import EDGE_SOURCE_BUCKETS, render_markdown
 
         shares = {bucket: {"count": 0, "share": 0.0} for bucket in EDGE_SOURCE_BUCKETS}
         markdown = render_markdown("0" * 40, ".", Graph(), shares, [], [], [])

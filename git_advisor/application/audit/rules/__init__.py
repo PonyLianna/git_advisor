@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from git_advisor.advisor.audit.clones import detect_duplicates
-from git_advisor.advisor.audit.cycles import detect_cycles
-from git_advisor.advisor.audit.dead_code import detect_dead_code
-from git_advisor.advisor.audit.misplacement import detect_misplacements
+from git_advisor.application.audit.clones import detect_duplicates
+from git_advisor.application.audit.cycles import detect_cycles
+from git_advisor.application.audit.dead_code import detect_dead_code
+from git_advisor.application.audit.misplacement import detect_misplacements
 
 
 class CloneRule:
@@ -42,7 +42,7 @@ class TopologyRule:
     kind = "topology"
 
     def analyze(self, context) -> list[dict]:
-        from git_advisor.advisor.audit.topology import god_nodes, surprising_connections
+        from git_advisor.application.audit.topology import god_nodes, surprising_connections
 
         return god_nodes(context.graph) + surprising_connections(context.graph)
 

@@ -7,19 +7,30 @@ import unittest
 
 class ImportCompatibilityTests(unittest.TestCase):
     def test_legacy_module_paths_alias_canonical_modules(self):
+        import importlib
+        import warnings
+
         from git_advisor.advise import advise as legacy_advise
-        from git_advisor.advisor.advise import advise as canonical_advise
-        from git_advisor.advisor.structure_audit import detect_cycles as legacy_cycles
-        from git_advisor.advisor.audit import detect_cycles as canonical_cycles
+        from git_advisor.application.advise import advise as canonical_advise
         from git_advisor.core.git import Repository as canonical_repo
         from git_advisor.extractors.base import Extractor as canonical_extractor
         from git_advisor.git import Repository as legacy_repo
         from git_advisor.extract import Extractor as legacy_extractor
 
         self.assertIs(legacy_advise, canonical_advise)
-        self.assertIs(legacy_cycles, canonical_cycles)
         self.assertIs(legacy_repo, canonical_repo)
         self.assertIs(legacy_extractor, canonical_extractor)
+
+        old_advise_path = "git_advisor." + "advisor.advise"
+        old_audit_path = "git_advisor." + "advisor.structure_audit"
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            legacy_advisory_advise = importlib.import_module(old_advise_path)
+            legacy_structure_audit = importlib.import_module(old_audit_path)
+        self.assertIs(legacy_advisory_advise, importlib.import_module("git_advisor.application.advise"))
+        self.assertIs(legacy_advisory_advise.advise, canonical_advise)
+        self.assertIs(legacy_structure_audit, importlib.import_module("git_advisor.application.audit"))
+        self.assertTrue(any(issubclass(item.category, DeprecationWarning) for item in caught))
 
     def test_removed_research_and_legacy_cli_modules_are_gone(self):
         base = "git_advisor"

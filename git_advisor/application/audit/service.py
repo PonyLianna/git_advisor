@@ -32,8 +32,8 @@ class AuditService(DomainService):
         self.rules.append(rule)
 
     def candidates(self, *, revision: str | None = None, scope: str = ".") -> dict[str, list[dict[str, Any]]]:
-        from git_advisor.advisor.audit.shared import _load_repo_sources
-        from git_advisor.advisor.grounding import CoChangeHistory
+        from git_advisor.application.audit.shared import _load_repo_sources
+        from git_advisor.application.grounding import CoChangeHistory
 
         with self.uow_factory() as uow:
             base = uow.index.find(revision)
@@ -51,7 +51,7 @@ class AuditService(DomainService):
 
     def optimize(self, *, revision: str | None = None, scope: str = ".", horizon: int = 10,
                  limit: int = 10, include_llm_context: bool = False) -> dict[str, Any]:
-        from git_advisor.advisor.audit import optimize_structure
+        from git_advisor.application.audit import optimize_structure
 
         with self.uow_factory() as uow:
             return optimize_structure(

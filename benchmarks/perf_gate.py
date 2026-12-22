@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from git_advisor.advisor import advise  # noqa: E402
-from git_advisor.advisor.context_pack import estimate_tokens  # noqa: E402
-from git_advisor.advisor.freshness import check_index_freshness  # noqa: E402
-from git_advisor.advisor.gate import gate  # noqa: E402
+from git_advisor.application import advise  # noqa: E402
+from git_advisor.application.context_pack import estimate_tokens  # noqa: E402
+from git_advisor.application.freshness import check_index_freshness  # noqa: E402
+from git_advisor.application.gate import gate  # noqa: E402
 from git_advisor.core.git import Repository  # noqa: E402
 from git_advisor.core.index import Index, write_index  # noqa: E402
 

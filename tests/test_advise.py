@@ -155,7 +155,7 @@ class AdviseEndToEndTests(unittest.TestCase):
         self.assertEqual(stale["llm_context"]["freshness"]["commits_behind"], 1)
 
     def test_worktree_mismatch_and_detached_freshness(self):
-        from git_advisor.advisor.freshness import check_index_freshness
+        from git_advisor.application.freshness import check_index_freshness
 
         repo = self.root / "wt_repo"
         repo.mkdir()
@@ -228,7 +228,7 @@ class AdviseEndToEndTests(unittest.TestCase):
         self.assertNotIn("snippets", default_packet["llm_context"])
 
     def test_js_dynamic_boundaries_ignore_string_literals_and_comments(self):
-        from git_advisor.advisor.dynamic_boundaries import detect_dynamic_boundaries
+        from git_advisor.application.dynamic_boundaries import detect_dynamic_boundaries
 
         js_src = (
             "const msg = \"bus.emit('inside_string')\";\n"
@@ -243,7 +243,7 @@ class AdviseEndToEndTests(unittest.TestCase):
         self.assertEqual(keys, {("emit", "real_event"), ("subscript_call", "save")})
 
     def test_freshness_detects_amended_head_and_git_mv_rename(self):
-        from git_advisor.advisor.freshness import check_index_freshness
+        from git_advisor.application.freshness import check_index_freshness
 
         repo = self.root / "amend_repo"
         repo.mkdir()

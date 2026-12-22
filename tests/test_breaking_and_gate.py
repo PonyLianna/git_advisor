@@ -10,10 +10,10 @@ import unittest
 
 from git_advisor.__main__ import main
 from git_advisor.interfaces.mcp.server import McpServer
-from git_advisor.advisor.breaking import detect_breaking_api, function_signatures
-from git_advisor.advisor.gate import gate
-from git_advisor.advisor.risk_model import structural_risk_axes
-from git_advisor.advisor.verifier import apply_edits
+from git_advisor.application.breaking import detect_breaking_api, function_signatures
+from git_advisor.application.gate import gate
+from git_advisor.application.risk_model import structural_risk_axes
+from git_advisor.application.verifier import apply_edits
 from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, write_index

@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 import urllib.error
 
-from git_advisor.advisor.advise import advise
+from git_advisor.application.advise import advise
 from git_advisor.core.git import Repository
 from git_advisor.core.index import Index, write_index
 from git_advisor.core.issues import (

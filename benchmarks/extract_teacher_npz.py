@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from git_advisor.advisor.grounding import sanitize_intent_text
+from git_advisor.application.grounding import sanitize_intent_text
 from benchmarks.space_bridge import encode_file_structural, encode_intent_hashed
 
 

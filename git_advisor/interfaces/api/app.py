@@ -120,7 +120,7 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
 
     @app.get("/api/freshness")
     def freshness(revision: str | None = None, scope: str = ".", file: str | None = None) -> dict:
-        from git_advisor.advisor.freshness import check_index_freshness
+        from git_advisor.application.freshness import check_index_freshness
 
         database = state["database"]
         if not database.is_file():
@@ -180,7 +180,7 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
     @app.get("/api/report")
     def report(revision: str | None = None, scope: str = ".", limit: int = Query(default=20, ge=0),
                format: str = "json"):
-        from git_advisor.advisor.audit.topology import build_graph_report
+        from git_advisor.application.audit.topology import build_graph_report
 
         database = state["database"]
         if not database.is_file():

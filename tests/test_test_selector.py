@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import TEST_SELECTION_SCHEMA, is_runnable_test_file, select_tests, verify_refactor
+from git_advisor.application import TEST_SELECTION_SCHEMA, is_runnable_test_file, select_tests, verify_refactor
 from git_advisor.git import Repository
 from git_advisor.index import Index, write_index
 from git_advisor.viewer import Viewer

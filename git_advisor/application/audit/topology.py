@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
-from git_advisor.advisor.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
+from git_advisor.application.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
 from git_advisor.core.snapshots import json_sha256
@@ -179,7 +179,7 @@ def build_graph_report(index: Index, *, revision: str | None = None, scope: str 
     bridges = surprising_connections(graph, limit=limit)
     cycles: list[dict] = []
     try:
-        from git_advisor.advisor.audit.cycles import detect_cycles
+        from git_advisor.application.audit.cycles import detect_cycles
 
         cycles = detect_cycles(graph, scope=scope_norm, limit=limit, include_lazy=False)
     except Exception:  # pragma: no cover - report must degrade gracefully on exotic graphs

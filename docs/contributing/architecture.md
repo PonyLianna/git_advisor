@@ -26,10 +26,13 @@ with no disk, network, or SQL access.
 - **`git_advisor/domain/`** — entities (`Workspace`, `CommitRecord`, `GraphNode`,
   `FreshnessReport`), contracts, path/text/secret normalization, and the response envelope
   (`high/medium/low/speculative`).
-- **`git_advisor/application/`** — use cases `IndexingService`, `AdviseService`,
+- **`git_advisor/application/`** — the use-case facades `IndexingService`, `AdviseService`,
   `AuditService` (an `AuditRule` registry), `GateService`, `TestSelectorService`, and
-  `VerifyService`. They receive a `UnitOfWork` factory and contain no `sqlite3`,
-  `json.loads`/`json.dumps`, or Git subprocesses.
+  `VerifyService`, plus the consolidated advisory engine that used to live in a separate
+  `advisor/` package: grounding, ranking, calibration, outcomes, risk model, budget,
+  context pack, freshness, breaking API detection, plan comparison, agent loop, verifier,
+  test selector, gate, and audit rules (`application/audit/`). Service facades receive a
+  `UnitOfWork` factory; core advisory logic is dependency-injected and stays local-first.
 - **`git_advisor/infrastructure/`** — the SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`)
   and the extractor registry.
 - **`git_advisor/interfaces/`** — the Typer CLI (`main.py` + `query.py` + `install.py`),
@@ -40,11 +43,13 @@ with no disk, network, or SQL access.
   and the modular zero-build frontend (`web/index.html`, `web/styles`, `web/src`,
   `web/vendor`). Legacy `/reuse` and `/planning` pages and their APIs were removed;
   corresponding 404 responses are protected by an explicit guard list.
-- **`git_advisor/core/`, `advisor/`, `extractors/`** — the product engine:
+- **`git_advisor/core/`, `git_advisor/extractors/`** — shared primitives and parsers:
   `core/direction.py` (action tags/roles/similarity), `core/hurdle.py` (`TextHistory`),
   `core/structure_embedding.py`, `core/graph_actions.py` (`observed_call_cycles`),
   `core/local_model.py` (local Ollama for `agent-loop` and `advise --ollama-model`),
-  and `advisor/plan_compare.py` (compact plan comparison for `advise --ollama-model`).
+  `core/issues.py` (GitHub issue/PR ingestion and causal linking), and the optional
+  universal Tree-sitter polyglot extractor. Plan comparison lives in
+  `application/plan_compare.py`.
 
 ## Removed research layer
 
@@ -56,10 +61,12 @@ preserved locally in the `archive/full-v1.0` branch and the annotated tag
 ## Compatibility
 
 Live product import paths (`git_advisor.git`, `git_advisor.index`, `git_advisor.advise`,
-`git_advisor.advisor.structure_audit`, etc.) are supported by a lazy meta-path alias in
-`git_advisor/__init__.py` (`LEGACY_ALIASES`). Aliases for `research/`, `cli/`, and removed
-facade modules (`advisor.envelope`, `advisor.mcp_server`, `viewer.app`) are gone; the typed
-envelope and MCP server are imported from `domain.envelope` and `interfaces.mcp`.
+etc.) are supported by a lazy meta-path alias in `git_advisor/__init__.py`
+(`LEGACY_ALIASES`). The former advisory namespace is no longer a directory on disk:
+imports from that historical prefix are resolved to `git_advisor.application.*` by a
+deprecated meta-path finder that emits `DeprecationWarning`. Aliases for `research/`,
+`cli/`, and removed facade modules (`viewer.app`, old envelope/MCP facade paths) are gone;
+the typed envelope and MCP server are imported from `domain.envelope` and `interfaces.mcp`.
 
 ## Tests
 

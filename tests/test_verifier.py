@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import VERIFICATION_SCHEMA, load_verifications, optimize_structure, verify_refactor
+from git_advisor.application import VERIFICATION_SCHEMA, load_verifications, optimize_structure, verify_refactor
 from git_advisor.git import Repository
 from git_advisor.index import Index, write_index
 from git_advisor.viewer import Viewer

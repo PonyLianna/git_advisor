@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from git_advisor.advisor.grounding import content_tokens, sanitize_intent_text, weighted_query_terms
+from git_advisor.application.grounding import content_tokens, sanitize_intent_text, weighted_query_terms
 
 
 SCHEMA = "space-bridge-v1"

@@ -11,9 +11,9 @@ from git_advisor.core.direction import action_tag
 from git_advisor.core.index import Index
 from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import load_commit_history
-from git_advisor.advisor.grounding import CoChangeHistory, build_candidate_pool
-from git_advisor.advisor.impact_ranker import HybridImpactRanker, _fit_logistic_irls, _weighted_log_loss, sigmoid
-from git_advisor.advisor.outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, mine
+from git_advisor.application.grounding import CoChangeHistory, build_candidate_pool
+from git_advisor.application.impact_ranker import HybridImpactRanker, _fit_logistic_irls, _weighted_log_loss, sigmoid
+from git_advisor.application.outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, mine
 
 
 VERSION = "commit-risk-v2"

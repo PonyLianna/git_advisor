@@ -33,10 +33,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from git_advisor.advisor.calibration import LogCQRHurdle, fit_log_cqr_hurdle
-from git_advisor.advisor.context_pack import estimate_tokens
-from git_advisor.advisor.grounding import BM25Index, CoChangeHistory, content_tokens
-from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker, feature_matrix
+from git_advisor.application.calibration import LogCQRHurdle, fit_log_cqr_hurdle
+from git_advisor.application.context_pack import estimate_tokens
+from git_advisor.application.grounding import BM25Index, CoChangeHistory, content_tokens
+from git_advisor.application.impact_ranker import FEATURE_NAMES, HybridImpactRanker, feature_matrix
 from git_advisor.core.direction import HALF_LIFE, role
 from git_advisor.snapshots import CommitEntry
 

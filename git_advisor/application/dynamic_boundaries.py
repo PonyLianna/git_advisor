@@ -3,7 +3,7 @@
 import ast
 import re
 
-from git_advisor.advisor.freshness import read_sources
+from git_advisor.application.freshness import read_sources
 
 
 _DYNAMIC_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")

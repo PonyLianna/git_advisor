@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from git_advisor.__main__ import main
-from git_advisor.advisor import AGENT_LOOP_SCHEMA, run_agent_loop
+from git_advisor.application import AGENT_LOOP_SCHEMA, run_agent_loop
 from git_advisor.interfaces.mcp.server import McpServer, serve_stdio
 from git_advisor.git import Repository
 from git_advisor.index import Index, write_index

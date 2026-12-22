@@ -45,8 +45,8 @@ from benchmarks.cross_repo_transfer import (
     score_ranking,
     train_python_ranker,
 )
-from git_advisor.advisor.grounding import content_tokens
-from git_advisor.advisor.impact_ranker import FEATURE_NAMES, HybridImpactRanker
+from git_advisor.application.grounding import content_tokens
+from git_advisor.application.impact_ranker import FEATURE_NAMES, HybridImpactRanker
 
 
 REPO_DIR_MAP = {

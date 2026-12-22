@@ -29,7 +29,7 @@ class ServiceContractTests(unittest.TestCase):
 
     def test_advise_service_injects_uow_index_and_validates_args(self):
         marker = {"schema": "advisory-packet-v1"}
-        with patch("git_advisor.advisor.advise.advise", return_value=marker) as engine:
+        with patch("git_advisor.application.advise.advise", return_value=marker) as engine:
             result = AdviseService(self.factory).advise("fix token", scope="src", top_k=3)
         self.assertIs(result, marker)
         args, kwargs = engine.call_args
@@ -39,12 +39,12 @@ class ServiceContractTests(unittest.TestCase):
         self.assertEqual(kwargs["top_k"], 3)
 
     def test_gate_and_test_selector_services(self):
-        with patch("git_advisor.advisor.gate.gate", return_value={"verdict": "PASS"}) as engine:
+        with patch("git_advisor.application.gate.gate", return_value={"verdict": "PASS"}) as engine:
             result = GateService(self.factory).gate(staged=True, files=("a.py",), threshold=4)
         self.assertEqual(result["verdict"], "PASS")
         self.assertIs(engine.call_args.args[0], self.index)
         self.assertEqual(engine.call_args.kwargs["files"], ("a.py",))
-        with patch("git_advisor.advisor.test_selector.select_tests", return_value={"selected_tests": []}) as engine:
+        with patch("git_advisor.application.test_selector.select_tests", return_value={"selected_tests": []}) as engine:
             TestSelectorService(self.factory).select(touched_files=("a.py",), limit=2)
         self.assertIs(engine.call_args.args[0], self.index)
         self.assertEqual(engine.call_args.kwargs["touched_files"], ("a.py",))
@@ -52,7 +52,7 @@ class ServiceContractTests(unittest.TestCase):
     def test_verify_service_records_through_uow_repository(self):
         report = {"verdict": "CERTIFIED_SAFE", "certified": True, "packet_sha256": "f" * 32,
                   "base_sha": "a" * 40, "scope": ".", "kind": "dead_symbol"}
-        with patch("git_advisor.advisor.verifier.verify_refactor", return_value=dict(report)):
+        with patch("git_advisor.application.verifier.verify_refactor", return_value=dict(report)):
             result = VerifyService(self.factory).verify(candidate_id="dead-1", record=True)
         self.assertIn("verification_id", result)
         self.assertEqual(len(self.uow.verifications.list()), 1)
@@ -72,7 +72,7 @@ class ServiceContractTests(unittest.TestCase):
 
     def test_all_service_unit_work_is_under_five_seconds(self):
         started = time.perf_counter()
-        with patch("git_advisor.advisor.gate.gate", return_value={"verdict": "PASS"}):
+        with patch("git_advisor.application.gate.gate", return_value={"verdict": "PASS"}):
             for _ in range(50):
                 GateService(self.factory).gate(staged=False)
         self.assertLess(time.perf_counter() - started, 5.0)
