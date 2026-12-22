@@ -1,5 +1,7 @@
 # Reproducible Benchmarks
 
+**Metric note:** in the benchmark tables, **PASS@k** (also called Hit@k) is the fraction of strictly causal queries where at least one ground-truth touched file appears in the top-k ranked files; `hit1_pct`/`hit5_pct` in JSON output correspond to PASS@1/PASS@5.
+
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
 ## 1. Unit & Integration Test Suite (Offline, 159 tests)
@@ -100,7 +102,21 @@ Disk-safe, resumable causal benchmark spanning **34 distinct programming languag
 
 ```bash
 python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50 \
+    --clone-timeout 420 \
     --output .benchmark_cache/polyglot_34_results.jsonl \
     --summary-out .benchmark_cache/polyglot_34_summary.json
 ```
 
+## v1.1.0 Measurement Snapshot (Current Version)
+
+Strictly causal results re-measured on `git-advisor 1.1.0` (metric `PASS@k` = `hit1_pct`/`hit5_pct`):
+
+- **Cross-repository zero-shot transfer (7 unseen non-Python repos, n = 1,387):**
+  `zero_shot_py_transfer` **PASS@1 32.1%**, **PASS@5 50.4%** (BM25: 25.8% / 42.8%);
+  `online_in_repo` PASS@1 32.0%, PASS@5 52.2%; conformal 90% coverage 93.0%–95.0%;
+  p50 latency 1.3–2.2 ms. ZeroShot-PY >= BM25 on 7/7 repos.
+- **34-language mega-polyglot (34/34 languages, n = 1,700):**
+  `zero_shot_py` **PASS@1 30.7%**, **PASS@5 50.2%** (BM25: 19.4% / 37.1%);
+  `online_in_repo` PASS@1 31.1%, PASS@5 50.1%; ZeroShot-PY >= BM25 on 33/34 languages;
+  `LogCQRHurdle + ACI` 90% coverage 86.0%–100.0% (mean 94.6%); p50 latency 1.2–6.3 ms.
+- **v1.1.0 gates:** 159 tests OK; `perf_gate.py` passed; live stdio MCP benchmark 13/13 passed (p50 141.8 ms).

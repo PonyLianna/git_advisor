@@ -88,4 +88,4 @@ class IndexSelectRequest(ApiModel):
 class HealthResponse(ApiModel):
     status: str = "ok"
     service: str = "git-advisor"
-    version: str = "1.0.0"
+    version: str = "1.1.0"

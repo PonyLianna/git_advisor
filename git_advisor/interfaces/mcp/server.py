@@ -21,7 +21,7 @@ from git_advisor.interfaces.mcp.tools import (
 )
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "git-advisor", "version": "1.0.0"}
+SERVER_INFO = {"name": "git-advisor", "version": "1.1.0"}
 INSTRUCTIONS = (
     "Use git_advisor_advise before broad Read/Grep to get ranked affected files, blast radius, "
     "problem risk, and compact context. Tools accept an optional `database`; call "

@@ -12,7 +12,7 @@ The pipeline is defined in [`.github/workflows/publish.yml`](../../.github/workf
 | `workflow_dispatch` → `pypi` | manual publish to **PyPI** |
 | `workflow_dispatch` → `build-only` | tests, build, and artifact validation only |
 
-Before publishing, the workflow verifies that the tag matches `project.version` from `pyproject.toml` (both `v1.0` and `v1.0.0` are accepted for version `1.0.0`).
+Before publishing, the workflow verifies that the tag matches `project.version` from `pyproject.toml` (for example `v1.1` and `v1.1.0` are accepted for version `1.1.0`).
 
 ## One-time PyPI setup
 
@@ -45,8 +45,8 @@ Before publishing, the workflow verifies that the tag matches `project.version` 
 3. Commit the changes and create a tag:
 
    ```bash
-   git tag -a v1.0.0 -m "git_advisor v1.0.0"
-   git push origin main v1.0.0
+   git tag -a v1.1.0 -m "git_advisor v1.1.0"
+   git push origin main v1.1.0
    ```
 
 4. After publication, install the package from PyPI and verify the CLI:

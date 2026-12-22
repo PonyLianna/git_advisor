@@ -2,7 +2,7 @@
 
 ### Know what a change will break — before you edit a line.
 
-**Fast, local, zero-GPU code intelligence (CLI + MCP server + optional Web UI) that cuts AI agent time by nearly 2× and token usage by ~59% using Git history, static analysis, and isolated sandbox verification.** *(v1.0.0)*
+**Fast, local, zero-GPU code intelligence (CLI + MCP server + optional Web UI) that cuts AI agent time by nearly 2× and token usage by ~59% using Git history, static analysis, and isolated sandbox verification.** *(v1.1.0)*
 
 New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP setup guide](docs/guides/02-mcp-setup.md). The full documentation map is in [docs/README.md](docs/README.md).
 
@@ -16,7 +16,7 @@ New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP set
 
 ```mermaid
 flowchart LR
-    Git["Git Repository\n(history, diffs, staging)"] --> Census["Census & Extractors\n(Python AST · TS · C/C++ · optional SCIP)"]
+    Git["Git Repository\n(history, diffs, staging)"] --> Census["Census & Extractors\n(Python AST · TS · C/C++ · Polyglot · optional SCIP)"]
     Census --> DB["Local SQLite Index\n(no working-tree changes)"]
     DB --> Advise["advise\n(impact + blast radius)"]
     DB --> Tests["select-tests\n(~89% fewer tests)"]
@@ -47,7 +47,7 @@ xychart-beta
 6. **Fast Pre-Commit Gate (`gate`)** — In well under a second (no tests), reviews staged/listed files and returns `PASS | WARN | BLOCK` with explicit reasons: new import cycles, public API breakage, blast radius, and incomplete structural walks (`unused_axes`).
 7. **Local Stdio MCP Server (`mcp-serve`)** — Exposes 7 typed tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching and `minimal | review | refactor | full` presets) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
 
-**Layered architecture (v1.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `application/` (frameworks-agnostic services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite storage, git/subprocess, extractors, optional local model) ← `interfaces/` (Typer CLI, typed MCP, auto-OpenAPI FastAPI). The browser UI is a zero-build ES-module app served by FastAPI/Uvicorn (`pip install -e ".[web]"`) with vendored Chart.js/Cytoscape and strict same-origin CSP.
+**Layered architecture (v1.1):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `application/` (frameworks-agnostic services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite storage, git/subprocess, extractors, optional local model) ← `interfaces/` (Typer CLI, typed MCP, auto-OpenAPI FastAPI). The browser UI is a zero-build ES-module app served by FastAPI/Uvicorn (`pip install -e ".[web]"`) with vendored Chart.js/Cytoscape and strict same-origin CSP.
 
 ---
 
@@ -164,32 +164,33 @@ All benchmarks below were evaluated **strictly causally** (at `parent_sha`, zero
 
 *\*The single miss in the 200-case run (`ver-05`) was a mutation test (`estimate_tokens -> 0`) that exposed a missing assertion in `tests/test_advise.py`, now fixed.*
 
-### Cross-Repository Zero-Shot Transfer Benchmark (7 Unseen Non-Python Repos, `n = 1,387`)
+### Cross-Repository Zero-Shot Transfer Benchmark (v1.1.0; 7 Unseen Non-Python Repos, `n = 1,387`)
 
-To verify generalization beyond Python, a single `HybridImpactRanker` was trained **strictly on 6 Python repos** (`pytest`, `flask`, `httpx`, `click`, `packaging`, `fastapi` — 674 commits / 22,781 candidate rows) and evaluated **zero-shot and strictly causally** (only commits $< t$ and files existing before $t$) across **1,387 commits on 7 completely unseen non-Python repositories** (Java, Android Java/C++, JavaScript, TypeScript, C/C++, and Bash):
+To verify generalization beyond Python, a single `HybridImpactRanker` was trained **strictly on 6 Python repos** (`pytest`, `flask`, `httpx`, `click`, `packaging`, `fastapi-template` — 1,246 causal training commits / 43,294 candidate rows) and evaluated **zero-shot and strictly causally** (only commits $< t$ and files existing before $t$) across **1,387 commits on 7 completely unseen non-Python repositories** (Java, Android Java/C++, JavaScript, TypeScript, C/C++, and Bash). Here **PASS@k** is the causal hit rate: at least one ground-truth touched file appears in the top-$k$ ranked files (the same definition as Hit@k in the benchmark scripts).
 
-| Method | Training Data | Macro Hit@1 | Macro Hit@5 | Macro Hit@10 | Mean Recall@5 | MRR |
+| Method | Training Data | Macro PASS@1 | Macro PASS@5 | Macro Hit@10 | Mean Recall@5 | MRR |
 |---|---|---:|---:|---:|---:|---:|
-| `cochange_only` | Target history only | 10.5% | 27.1% | 36.7% | 13.0% | 0.180 |
-| `history_knn` | Target commit subjects only | 27.4% | 42.2% | 49.5% | 25.5% | 0.340 |
-| `bm25_only` | Full causal file tree | 27.8% | 45.1% | 51.9% | 27.7% | 0.350 |
-| **`zero_shot_py_transfer`** | **6 Python repos ONLY (frozen)** | **31.4%** | **51.1%** | **57.0%** | **31.2%** | **0.400** |
-| **`online_in_repo`** | Target repo online causal refit | **32.9%** | **51.4%** | **57.4%** | **31.7%** | **0.410** |
+| `cochange_only` | Target history only | 10.0% | 24.6% | 34.8% | 11.2% | 0.160 |
+| `history_knn` | Target commit subjects only | 28.1% | 42.5% | 49.3% | 25.2% | 0.340 |
+| `bm25_only` | Full causal file tree | 25.8% | 42.8% | 50.3% | 26.1% | 0.330 |
+| **`zero_shot_py_transfer`** | **6 Python repos ONLY (frozen)** | **32.1%** | **50.4%** | **57.7%** | **30.7%** | **0.400** |
+| **`online_in_repo`** | Target repo online causal refit | **32.0%** | **52.2%** | **59.1%** | **31.6%** | **0.400** |
 
-| Unseen Target Repo | Language(s) | Tracked Files | Eval (`n`) | `BM25` Hit@5 | **`ZeroShot-PY` Hit@5** | `Online` Hit@5 | `LogCQR + ACI` 90% Cov. | `p50` Latency |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `DrKLO/Telegram` | Android Java / C++ | 10,386 | 187 | 52.9% | **69.0%** *(+16.1)* | 68.4% | **94.6%** | `1.5 ms` |
-| `mrdoob/three.js` | JavaScript | 6,102 | 200 | 64.5% | **66.5%** *(+2.0)* | 66.0% | **93.5%** | `1.9 ms` |
-| `dw-0/kiauh` | Bash / Shell | 488 | 200 | 56.0% | **66.0%** *(+10.0)* | 67.5% | **94.5%** | `1.8 ms` |
-| `reactos/reactos` | C / C++ | 29,578 | 200 | 50.0% | **54.0%** *(+4.0)* | 53.0% | **96.5%** | `1.8 ms` |
-| `eclipse-theia/theia` | TypeScript | 4,697 | 200 | 40.0% | **46.0%** *(+6.0)* | 46.0% | **97.0%** | `2.4 ms` |
-| `microsoft/vscode` | TypeScript | 21,935 | 200 | 26.5% | **31.5%** *(+5.0)* | 32.0% | **97.0%** | `2.5 ms` |
-| `openjdk/jdk` | Java / C++ | 72,315 | 200 | 25.5% | **24.5%** *(-1.0)* | 27.0% | **94.5%** | `3.2 ms` |
+| Unseen Target Repo | Language(s) | Tracked Files | Eval (`n`) | `BM25` PASS@5 | **`ZeroShot-PY` PASS@1** | **`ZeroShot-PY` PASS@5** | `Online` PASS@5 | `LogCQR + ACI` 90% Cov. | `p50` Latency |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `DrKLO/Telegram` | Android Java / C++ | 9,059 | 187 | 51.9% | 53.5% | **70.1%** *(+18.2)* | 68.4% | **94.6%** | `1.3 ms` |
+| `mrdoob/three.js` | JavaScript | 6,060 | 200 | 61.5% | 48.0% | **67.0%** *(+5.5)* | 68.5% | **95.0%** | `1.7 ms` |
+| `dw-0/kiauh` | Bash / Shell | 295 | 200 | 55.5% | 39.5% | **63.5%** *(+8.0)* | 66.5% | **93.5%** | `1.5 ms` |
+| `reactos/reactos` | C / C++ | 29,460 | 200 | 48.0% | 33.5% | **50.0%** *(+2.0)* | 53.5% | **93.0%** | `1.7 ms` |
+| `eclipse-theia/theia` | TypeScript | 4,675 | 200 | 39.5% | 22.5% | **45.5%** *(+6.0)* | 50.0% | **95.0%** | `2.0 ms` |
+| `microsoft/vscode` | TypeScript | 21,743 | 200 | 20.5% | 13.0% | **29.0%** *(+8.5)* | 29.0% | **94.5%** | `1.9 ms` |
+| `openjdk/jdk` | Java / C++ | 72,398 | 200 | 23.0% | 15.0% | **28.0%** *(+5.0)* | 29.5% | **93.5%** | `2.2 ms` |
 
-- **Zero-shot transfer beat `BM25` on 6 of 7 unseen repos** (`+6.0 pp` macro Hit@5) and captured **99.3% of full online in-repo retraining** (`51.1%` vs. `51.4%`) with zero target-repo tuning.
-- **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.5%–97.0%** empirical coverage across all 7 languages (90% target), and inverted-index BM25 kept query latency at **1.5–3.2 ms** even on 72k-file `openjdk/jdk`.
+- **Zero-shot transfer beat `BM25` on 7 of 7 unseen repos** (`+7.6 pp` macro PASS@5) and captured **96.6% of full online in-repo retraining** (`50.4%` vs. `52.2%`) with zero target-repo tuning.
+- **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.0%–95.0%** empirical coverage across all 7 languages (90% target), and inverted-index BM25 kept query latency at **1.3–2.2 ms** even on 72k-file `openjdk/jdk`.
 - **No pre-training required:** In normal use, `git-advisor advise` automatically fits the ranker and conformal calibrator on-the-fly from your repository's own Git history (zero weights or GPU needed).
-- **34-language scale check (`n = 1,700` commits across 34 distinct languages):** Extending zero-shot transfer to 34 flagship repositories (from `torvalds/linux` 97k files and `JetBrains/kotlin` 116k files to `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`, `jgm/pandoc`, `ocaml/ocaml`, `leanprover/lean4`, `JuliaLang/julia`, `cp2k/cp2k`, and `OpenZeppelin/openzeppelin-contracts`), `git_advisor` beat or tied `BM25` on **32 / 34 languages** (`34.9% → 49.1%` macro Hit@5, `0.27 → 0.39` MRR, `5.4–27.2 ms` CPU latency) and maintained **`90.0%–100.0%` (`93.7%` mean) `LogCQRHurdle + ACI` coverage across all 34 languages**.
+- **34-language scale check (v1.1.0; `n = 1,700` commits across 34 distinct languages):** Extending zero-shot transfer to 34 flagship repositories (from `torvalds/linux` 97k files and `JetBrains/kotlin` 121k files to `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`, `jgm/pandoc`, `ocaml/ocaml`, `leanprover/lean4`, `JuliaLang/julia`, `cp2k/cp2k`, and `OpenZeppelin/openzeppelin-contracts`), `git_advisor` beat or tied `BM25` on **33 / 34 languages** (macro **PASS@1 19.4% → 30.7%**, **PASS@5 37.1% → 50.2%**, `0.27 → 0.39` MRR, `1.2–6.3 ms` CPU latency) and maintained **86.0%–100.0% (`94.6%` mean) `LogCQRHurdle + ACI` coverage across all 34 languages**.
+- **v1.1.0 verification snapshot:** full suite **159 tests OK** (`93.53 s`), `perf_gate.py` **passed=true** (advise p50 `205 ms`, gate internal p50 `135 ms`), live stdio MCP benchmark **13/13 passed** (`p50 141.8 ms`).
 - **Reproduce these benchmarks:** See [benchmarks/README.md](benchmarks/README.md) for self-contained scripts (`python benchmarks/mcp_benchmark.py`, `python benchmarks/cross_repo_transfer.py --eval-per-repo 200`, and `python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50`).
 
 ---

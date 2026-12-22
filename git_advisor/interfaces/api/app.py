@@ -28,7 +28,7 @@ from git_advisor.interfaces.api.schemas import (
 )
 from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
-SERVICE_VERSION = "1.0.0"
+SERVICE_VERSION = "1.1.0"
 CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
 READ_ONLY_GET_ALLOWED = {"/api/status", "/docs", "/openapi.json", "/redoc"}
 READ_ONLY_POST_ALLOWED = {"/api/advise", "/api/optimize-structure", "/api/select-tests"}

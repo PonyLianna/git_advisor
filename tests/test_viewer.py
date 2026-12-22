@@ -19,12 +19,18 @@ def _call(viewer, path, body=None, method=None):
         request.data = json.dumps(body).encode("utf-8")
         request.add_header("Content-Type", "application/json")
         request.add_header("Origin", viewer.url)
-    with urlopen(request, timeout=30) as response:
-        content_type = response.headers.get("Content-Type", "")
-        payload = response.read()
-        if "json" in content_type:
-            return json.loads(payload)
-        return payload.decode("utf-8")
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=30) as response:
+                content_type = response.headers.get("Content-Type", "")
+                payload = response.read()
+                if "json" in content_type:
+                    return json.loads(payload)
+                return payload.decode("utf-8")
+        except (ConnectionAbortedError, ConnectionResetError):
+            if attempt:
+                raise
+            time.sleep(0.05)
 
 
 def _wait_job(viewer, timeout=30):

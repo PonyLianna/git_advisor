@@ -1,4 +1,4 @@
-# `git_advisor` Architecture (v1.0)
+# `git_advisor` Architecture (v1.1)
 
 One page: layers, dependency directions, and product boundaries after the final cleanup.
 

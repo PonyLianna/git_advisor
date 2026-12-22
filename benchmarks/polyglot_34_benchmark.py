@@ -288,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bridge-npz", type=Path, default=Path(".benchmark_cache/space_bridge_cca.npz"))
     parser.add_argument("--output", type=Path, default=Path(".benchmark_cache/polyglot_34_results.jsonl"))
     parser.add_argument("--summary-out", type=Path, default=Path(".benchmark_cache/polyglot_34_summary.json"))
+    parser.add_argument("--clone-timeout", type=int, default=300, help="Per-repo shallow clone timeout in seconds (default: 300).")
     args = parser.parse_args(argv)
 
     py_ranker = load_or_train_python_ranker(args.workdir, args.ranker_cache)
@@ -328,7 +329,8 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     temp_dir = Path(tempfile.mkdtemp(prefix=f"ga34_{lang.lower()}_"))
                     git_dir = temp_dir / "repo.git"
-                    clone_shallow_bare(url, git_dir, depth=max(depth, args.eval_per_repo + 150))
+                    clone_shallow_bare(url, git_dir, depth=max(depth, args.eval_per_repo + 150),
+                                       timeout_s=args.clone_timeout)
 
                 res = evaluate_language_repo(
                     cat, lang, repo, git_dir, max(depth, args.eval_per_repo + 150),
