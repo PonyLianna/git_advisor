@@ -56,7 +56,7 @@ xychart-beta
 Requires **Python 3.10+** and **Git** (`numpy` is required for `advise` / `optimize-structure`).
 
 ```bash
-pip install -e ".[embeddings,web]"   # add "cli" for the optional rich CLI extras
+pip install -e ".[embeddings,web]"   # add "polyglot" for 21-language Tree-sitter support
 # or, if pip is unavailable (common on Windows):
 # uv pip install -e ".[embeddings,web]"
 
@@ -198,7 +198,7 @@ To verify generalization beyond Python, a single `HybridImpactRanker` was traine
 
 - **What works best today:** Python repositories with $\ge 20$ commits and an automated `pytest` or `unittest` suite (for full AST refactoring & live verification), plus any Git repository in any language for causal impact ranking, co-change, and calibrated blast-radius intervals.
 - **Ultra-large monorepos with terse issue-ID titles:** On 22k–72k file monorepos (`microsoft/vscode` at `31.5%` Hit@5, `openjdk/jdk` at `24.5%` Hit@5) where commit titles often say only `"Fix #241912"` or `"8341234: Fix C2 crash"`, title-only grounding hits a ceiling without issue bodies or learned symbol-level embeddings.
-- **Multi-language AST depth:** Python has full AST-body cloning, decorator-aware dead-code detection, and dependency extraction. TypeScript (`npm ci`) and C/C++ (`pip install -e ".[native]"`) support semantic graph extraction, while `optimize-structure` falls back to `graph_only` mode on non-Python repos.
+- **Multi-language AST depth:** Python has full AST-body cloning, decorator-aware dead-code detection, and dependency extraction. TypeScript (`npm ci`), C/C++ (`pip install -e ".[native]"`), and 21 additional languages via the optional `polyglot` extra (`pip install -e ".[polyglot]"`) support semantic graph extraction, while `optimize-structure` falls back to `graph_only` mode on non-Python repos.
 - **Cold-start latency:** Running `git-advisor --db repo.sqlite mine-outcomes --cache` once pre-caches SZZ history and speeds up repeated `advise` calls on large repos.
 
 ---

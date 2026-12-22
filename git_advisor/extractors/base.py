@@ -9,10 +9,11 @@ from git_advisor.core.git import FileChange, Repository, TreeEntry, decode, supp
 from git_advisor.core.graph import Graph
 from git_advisor.extractors.native_cpp import NativeGraph, language as native_language
 from git_advisor.extractors.python_ast import PythonGraph
+from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
 from git_advisor.extractors.typescript import contract_path, inspect_typescript, link_typescript
 
 
-EXTRACTOR_VERSION = "architecture-v1.4"
+EXTRACTOR_VERSION = "architecture-v1.5"
 
 
 def file_lineages(paths: dict[str, TreeEntry], previous: dict[str, str],
@@ -32,21 +33,27 @@ class Extractor:
     def __init__(self, repo: Repository):
         self.repo = repo
         self.native = NativeGraph()
-        self.version = EXTRACTOR_VERSION + self.native.identity
+        self.universal = UniversalTreeSitterExtractor()
+        self.version = EXTRACTOR_VERSION + self.native.identity + self.universal.identity
         self.blobs: dict[str, bytes] = {}
         self.python: dict[str, ast.Module | SyntaxError] = {}
         self.typescript_paths: dict[str, str] = {}
         self.typescript_facts: dict = {}
 
     def build(self, paths: dict[str, TreeEntry], files: dict[str, str]) -> Graph:
-        syntax_blobs = {entry.oid for path, entry in paths.items() if entry.kind == "file"
-                        and (supports_syntax(path) or (self.native.parsers and native_language(path)))}
+        universal_ready = self.universal.available()
+        syntax_blobs = {entry.oid for path, entry in paths.items() if entry.kind == "file" and (
+            supports_syntax(path)
+            or (self.native.parsers and native_language(path))
+            or (universal_ready and self.universal.supports(path))
+        )}
         self.blobs.update(self.repo.blobs(sorted(syntax_blobs - self.blobs.keys())))
         graph = Graph()
         syntax = {}
         native = {}
         missing_native = []
         typescript: dict[str, str] = {}
+        universal_sources: dict[str, str] = {}
         for path, entry in sorted(paths.items()):
             key = files[path]
             graph.add_node(key, entry.kind, PurePosixPath(path).name, path, 1)
@@ -66,10 +73,14 @@ class Extractor:
             if native_language(path):
                 if self.native.parsers:
                     native[path] = self.native.inspect(path, oid, self.blobs[oid])
+                elif universal_ready and self.universal.supports(path):
+                    universal_sources[path] = oid
                 else:
                     missing_native.append(path)
                 continue
             if not supports_syntax(path):
+                if universal_ready and self.universal.supports(path):
+                    universal_sources[path] = oid
                 continue
             if path.endswith(".py"):
                 if oid not in self.python:
@@ -91,8 +102,20 @@ class Extractor:
             graph.diagnostic(missing_native[0], 1, "native_parser_unavailable",
                              f"Install requirements-native.txt for syntax analysis of {len(missing_native)} C and C++ files.")
         if typescript:
-            if typescript != self.typescript_paths:
-                self.typescript_facts = inspect_typescript({path: decode(self.blobs[oid]) for path, oid in typescript.items()})
-                self.typescript_paths = typescript
-            link_typescript(graph, files, self.typescript_facts)
+            try:
+                if typescript != self.typescript_paths:
+                    self.typescript_facts = inspect_typescript(
+                        {path: decode(self.blobs[oid]) for path, oid in typescript.items()})
+                    self.typescript_paths = typescript
+                link_typescript(graph, files, self.typescript_facts)
+            except (OSError, ValueError):
+                if not universal_ready:
+                    raise
+                universal_sources.update(typescript)
+        if universal_sources:
+            facts_by_path = {
+                path: self.universal.extract_facts(path, self.blobs[oid])
+                for path, oid in universal_sources.items()
+            }
+            self.universal.link(graph, files, facts_by_path)
         return graph

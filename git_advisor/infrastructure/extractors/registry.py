@@ -6,6 +6,7 @@ from typing import Any
 
 from git_advisor.domain.contracts import LanguageExtractor
 from git_advisor.extractors.base import EXTRACTOR_VERSION
+from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
 
 
 class PythonAstExtractor:
@@ -55,7 +56,8 @@ class ExtractorRegistry:
         self._extractors: list[LanguageExtractor] = list(
             extractors
             if extractors is not None
-            else [PythonAstExtractor(), TypeScriptExtractor(), NativeCppExtractor(), ScipOverlayExtractor()]
+            else [PythonAstExtractor(), TypeScriptExtractor(), NativeCppExtractor(),
+                  UniversalTreeSitterExtractor(), ScipOverlayExtractor()]
         )
         self.version = EXTRACTOR_VERSION
 
@@ -63,7 +65,13 @@ class ExtractorRegistry:
         self._extractors.append(extractor)
 
     def for_path(self, path: str) -> LanguageExtractor | None:
-        return next((item for item in self._extractors if item.supports(path)), None)
+        for item in self._extractors:
+            available = getattr(item, "available", None)
+            if callable(available) and not available():
+                continue
+            if item.supports(path):
+                return item
+        return None
 
     def languages(self) -> tuple[str, ...]:
         return tuple(item.language for item in self._extractors)

@@ -8,8 +8,19 @@
 - **TypeScript / JavaScript** — via `typescript_graph.cjs` (when Node.js is installed):
   symbols, `IMPORTS`, `CALLS`, and HTTP links.
 - **C / C++** — when `tree_sitter` is installed (`.[native]`): include paths, calls, and classes.
-- **Other languages (Go, Java, Rust, C#, ...)** — basic file nodes plus the **SCIP overlay**
-  if you build a SCIP artifact in CI.
+- **Universal polyglot extractor (optional)** — install `pip install "git-advisor[polyglot]"`
+  (or `uv pip install -e ".[polyglot]"`) to enable Tree-sitter extraction for 21 languages:
+  Go, Rust, Java, Kotlin, C#, JavaScript, TypeScript/TSX, Ruby, PHP, Swift, Scala, Dart,
+  Elixir, Lua, Zig, Bash, C, C++, HCL and SQL. It extracts functions, classes, imports,
+  calls, and inheritance, linking them with `method="treesitter-<lang>"`. The package is
+  optional: when `tree-sitter` or `tree-sitter-language-pack` is missing, extraction is
+  skipped gracefully and the extractor registry reports the language as unavailable.
+- **Other languages** — file nodes are always indexed; upgrade to the polyglot extra or a
+  **SCIP overlay** for cross-file semantic edges.
+
+Extractor priority is deterministic: Python AST → TypeScript semantic graph → native
+C/C++ → universal Tree-sitter polyglot → SCIP overlay. If Node.js or native C/C++ parsers
+are unavailable, the universal extractor is used as the fallback for supported extensions.
 
 ## Connecting SCIP
 
