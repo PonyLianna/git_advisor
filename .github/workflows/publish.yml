@@ -31,7 +31,17 @@ jobs:
     name: Test, build and verify distributions
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 object format)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if ! git fetch --no-tags --prune --depth=1 origin "${GITHUB_SHA}"; then
+            git fetch --no-tags --prune --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --force FETCH_HEAD
 
       - uses: actions/setup-python@v5
         with:
