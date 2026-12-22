@@ -1,32 +1,33 @@
-# Как читать ответы git_advisor
+# How to Read git_advisor Responses
 
 ## `advise`
 
-- **`files[]`** — файлы, которые чаще всего меняются вместе с похожими правками в истории.
-  Это подсказка, а не приговор.
-- **`blast radius`** — сколько файлов обычно затрагивает такая правка (интервал из истории).
-- **`confidence_gate`** — можно ли доверять предсказанию: `confident`, `caution`, `abstain`.
-- **`envelope.confidence_tier`** — человеческий итог: `high | medium | low | speculative`.
-  `confidence_factors` объясняет, почему именно такой tier (мало истории, пробелы парсера,
-  грязный индекс и т.п.).
-- **`freshness`** появляется только если индекс устарел: есть новые коммиты после
-  индексации, изменены файлы из фокуса или вы в другом `git worktree`, чем индексировали.
-  Если поле отсутствует — всё свежее, лишних токенов не потрачено.
-- **`llm_context`** — компактная версия для передачи модели. Бюджет обычно ≤ 350 токенов;
-  при `include_snippets` добавляются сниппеты кода в пределах бюджета `max_tokens` (по умолчанию 18000; слайдер вьюера 500–4000), с нумерацией
-  `<строка>\t<текст>` и без обрезки функции посередине.
+- **`files[]`** — files that most often change alongside similar edits in history.
+  This is a hint, not a verdict.
+- **`blast radius`** — how many files such an edit usually touches (a historical interval).
+- **`confidence_gate`** — whether to trust the prediction: `confident`, `caution`, `abstain`.
+- **`envelope.confidence_tier`** — the human-readable summary: `high | medium | low | speculative`.
+  `confidence_factors` explains why this tier was chosen (limited history, parser gaps,
+  stale index, etc.).
+- **`freshness`** appears only when the index is stale: there are new commits after
+  indexing, focus files were modified, or you are in a different `git worktree` than the
+  one indexed. If the field is absent, everything is fresh and no extra tokens were spent.
+- **`llm_context`** — a compact version for passing to a model. The budget is usually
+  ≤ 350 tokens; with `include_snippets`, code snippets are added within the `max_tokens`
+  budget (default 18000; viewer slider 500–4000), numbered as `<line>\t<text>` and without
+  cutting a function in half.
 
 ## `gate`
 
 - **`verdict`** — `PASS | WARN | BLOCK`.
-- **`reasons[]`** — каждая причина с `code`, `severity`, `message`:
+- **`reasons[]`** — each reason has `code`, `severity`, and `message`:
   `new_cycle`, `breaking_api`, `high_risk`, `blast_radius_exceeded`, `incomplete_walk`,
   `syntax_error`.
-- **`risk_axes`** — раздельно `upstream` (кто вызывает затронутое) и `downstream` (что
-  вызывает оно). Если обход оборвался на `max_hops`, `node_limit` или язык не
-  поддерживается, это явно видно в `unused_axes`, а `incomplete_walk` равен `true`:
-  риск не притворяется низким.
-- **`elapsed_ms`** — внутреннее время проверки.
+- **`risk_axes`** — separate `upstream` (who calls the affected code) and `downstream`
+  (what it calls). If traversal stopped at `max_hops`, `node_limit`, or an unsupported
+  language, this is visible in `unused_axes`, and `incomplete_walk` is `true`: the risk
+  does not pretend to be low.
+- **`elapsed_ms`** — internal check duration.
 
 ## `report` (GRAPH_REPORT.md)
 
@@ -34,43 +35,43 @@
 python -m git_advisor --db $DB report --output GRAPH_REPORT.md
 ```
 
-Markdown-отчёт содержит:
+The Markdown report contains:
 
-- доли рёбер по источнику: `SCIP` (компиляторный граф), `AST` (разбор кода) и `HEURISTIC`
-  (эвристики/текстовые связи);
-- **god nodes** — архитектурные хабы (узлы с высокой связностью, без файловых узлов и
-  односвязных заглушек);
-- **surprising connections** — неожиданные межмодульные мосты: единственное ребро между
-  двумя модулями (`sole_bridge`) или связи низкой уверенности;
-- найденные циклы импортов.
+- edge shares by source: `SCIP` (compiler graph), `AST` (source parsing), and `HEURISTIC`
+  (heuristics/text links);
+- **god nodes** — architectural hubs (highly connected nodes, excluding file nodes and
+  single-edge stubs);
+- **surprising connections** — unexpected cross-module bridges: the only edge between two
+  modules (`sole_bridge`) or low-confidence links;
+- detected import cycles.
 
-## `optimize-structure` и `verify-refactor`
+## `optimize-structure` and `verify-refactor`
 
-- `predicted_outcome` — ожидаемая польза, риск и число затронутых вызывающих файлов.
-- Вердикты верификатора: `CERTIFIED_SAFE`, `REJECTED_TESTS_FAILED`, `REJECTED_NEW_CYCLE`,
+- `predicted_outcome` — expected utility, risk, and the number of affected caller files.
+- Verifier verdicts: `CERTIFIED_SAFE`, `REJECTED_TESTS_FAILED`, `REJECTED_NEW_CYCLE`,
   `REJECTED_SYNTAX_ERROR`, `REJECTED_EDIT_ERROR`, `REJECTED_BREAKING_API`,
   `INCONCLUSIVE_BASELINE_FAILED`.
-- В `breaking_api` перечислены поломки публичного API: удаление/переименование публичных
-  функций и классов, смена сигнатур, удаление или смена маршрута FastAPI, удаление ORM-моделей.
+- `breaking_api` lists public API breakages: removed or renamed public functions and
+  classes, changed signatures, removed or changed FastAPI routes, and removed ORM models.
 
-## Что честно не обещает инструмент
+## What the tool honestly does not promise
 
-- Это не полноценный type checker: для языков без локального AST-парсера граф строится
-  через SCIP или эвристики.
-- Прогнозы вероятностные; при малой истории `confidence_tier` будет низким.
-- `gate` намеренно быстрый и не запускает тесты — они остаются за `select-tests` и
-  `verify-refactor`.
+- It is not a full type checker: for languages without a local AST parser, the graph is
+  built from SCIP or heuristics.
+- Forecasts are probabilistic; with limited history, `confidence_tier` will be low.
+- `gate` is intentionally fast and does not run tests; that remains the job of
+  `select-tests` and `verify-refactor`.
 
-## Как это показано в веб-вьюере
+## How this appears in the web viewer
 
-- Вкладка **Advise & Impact** показывает `envelope.confidence_tier`, факторы уверенности, `blast_radius`
-  и `problem_risk`, а клик по файлу подсвечивает `witness_path` на графе.
-- Вкладка **Graph & Topology** включает оверлеи God nodes / Bridges / Cycles / Blast radius и
-  экспортирует `GRAPH_REPORT.md` кнопкой **Export report**.
-- Вкладка **Audit & Refactor** показывает кандидатов `optimize-structure` и запускает
-  `verify-refactor` асинхронно (кнопка **Verify in Sandbox**), включая `strict_api`.
-- Вкладка **Pre-Commit Gate & Tests** показывает `verdict`, карточки причин, `risk_axes`
-  (с явным `incomplete_walk`) и Smart Test Selector с `suite_reduction_pct`.
-- Вкладка **Corpus & Setup** показывает `census` и готовит `.git-advisor.json` и MCP-конфиг.
-- Бейдж **Freshness** в шапке соответствует `GET /api/freshness` (`commits_behind`, `stale_focus_files`,
-  `diverged`, `worktree_mismatch`); кнопка **Re-index** переиндексирует локальный клон.
+- The **Advise & Impact** tab shows `envelope.confidence_tier`, confidence factors,
+  `blast_radius`, and `problem_risk`; clicking a file highlights `witness_path` on the graph.
+- The **Graph & Topology** tab includes God nodes / Bridges / Cycles / Blast radius
+  overlays and exports `GRAPH_REPORT.md` via **Export report**.
+- The **Audit & Refactor** tab shows `optimize-structure` candidates and runs
+  `verify-refactor` asynchronously (**Verify in Sandbox**), including `strict_api`.
+- The **Pre-Commit Gate & Tests** tab shows `verdict`, reason cards, `risk_axes` (with
+  explicit `incomplete_walk`), and Smart Test Selector with `suite_reduction_pct`.
+- The **Corpus & Setup** tab shows `census` and prepares `.git-advisor.json` and the MCP config.
+- The **Freshness** badge in the header reflects `GET /api/freshness` (`commits_behind`,
+  `stale_focus_files`, `diverged`, `worktree_mismatch`); **Re-index** reindexes the local clone.

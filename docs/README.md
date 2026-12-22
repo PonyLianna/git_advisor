@@ -1,37 +1,37 @@
-# Навигатор по документации
+# Documentation Navigator
 
-`git_advisor` — локальный анализатор Git-репозиториев: SQLite-индекс, граф зависимостей,
-прогноз затронутых файлов, выбор минимальных тестов, песочная проверка рефакторингов
-и MCP-сервер для кодинг-агентов.
+`git_advisor` is a local Git repository analyzer: a SQLite index, a dependency graph,
+impact forecasting, minimal test selection, sandboxed refactor verification, and an
+MCP server for coding agents.
 
-## 🟢 Я пользователь
+## 🟢 For users
 
-- [01-quickstart.md](guides/01-quickstart.md) — установка и первые 3 минуты: census → index → advise
-- [02-mcp-setup.md](guides/02-mcp-setup.md) — подключение к Antigravity, Codex, Cursor, Hermes
-- [03-daily-workflows.md](guides/03-daily-workflows.md) — четыре сценария: перед фичей, рефакторингом, коммитом и поиском тестов
-- [04-reading-reports.md](guides/04-reading-reports.md) — что значат `gate`, `blast radius`, `confidence_tier`, `freshness` и `GRAPH_REPORT`
-- [05-scip-and-languages.md](guides/05-scip-and-languages.md) — поддерживаемые языки и как подключить SCIP
-- [06-troubleshooting.md](guides/06-troubleshooting.md) — Windows, `uv`, кэши и частые ошибки
+- [01-quickstart.md](guides/01-quickstart.md) — installation and the first 3 minutes: census → index → advise
+- [02-mcp-setup.md](guides/02-mcp-setup.md) — connecting to Antigravity, Codex, Cursor, and Hermes
+- [03-daily-workflows.md](guides/03-daily-workflows.md) — four scenarios: before a feature, refactor, commit, and test selection
+- [04-reading-reports.md](guides/04-reading-reports.md) — what `gate`, `blast radius`, `confidence_tier`, `freshness`, and `GRAPH_REPORT` mean
+- [05-scip-and-languages.md](guides/05-scip-and-languages.md) — supported languages and how to connect SCIP
+- [06-troubleshooting.md](guides/06-troubleshooting.md) — Windows, `uv`, caches, and common errors
+- [07-publishing.md](guides/07-publishing.md) — building and publishing a release to PyPI / TestPyPI via Trusted Publishing
 
-## 🔵 Я контрибьютор
+## 🔵 For contributors
 
-- [contributing/architecture.md](contributing/architecture.md) — карта модулей и правила, куда не лезть
-- [contributing/adding-an-extractor.md](contributing/adding-an-extractor.md) — как добавить новый язык/фреймворк
-- [contributing/testing-and-benchmarks.md](contributing/testing-and-benchmarks.md) — тесты, `perf_gate` и бенчмарки
+- [contributing/architecture.md](contributing/architecture.md) — module map and boundaries
+- [contributing/adding-an-extractor.md](contributing/adding-an-extractor.md) — how to add a new language or framework
+- [contributing/testing-and-benchmarks.md](contributing/testing-and-benchmarks.md) — tests, `perf_gate`, and benchmarks
 
-## 🟣 Архив исследований
+## 🟣 Research archive
 
-Исторические заметки по экспериментам (JEPA, bubble forecast, project space, размещения
-и ревью) оставлены на прежних путях, чтобы не ломать ссылки. Начинать с них новому
-разработчику не нужно.
+Historical experiment notes (JEPA, bubble forecast, project space, placement, and
+review) remain at their original paths to avoid breaking links. New developers do not
+need to start there.
 
-- [01-pilot/README.md](01-pilot/README.md) — пилотный прогон на реальном репозитории
-- [02-git-revisions/README.md](02-git-revisions/README.md) — сбор ревизий
-- [03-architecture-graph/README.md](03-architecture-graph/README.md) — типизированный граф
-- [04-structural-history/README.md](04-structural-history/README.md) — структурная история
-- [05-embeddings/README.md](05-embeddings/README.md) — эмбеддинги и траектории
-- [06-placement-baseline/README.md](06-placement-baseline/README.md) — baseline размещения
-- [07-jepa-predictor/README.md](07-jepa-predictor/README.md) — JEPA-предиктор
-- [08-review-report/README.md](08-review-report/README.md) — отчёт по review-процессу и релизу
-- [project-space/README.md](project-space/README.md) — 3D-пространство документов и модулей
-- [software-world-model.md](software-world-model.md) — общая модель мира ПО
+- [01-pilot/README.md](01-pilot/README.md) — pilot run on a real repository
+- [02-git-revisions/README.md](02-git-revisions/README.md) — revision collection
+- [03-architecture-graph/README.md](03-architecture-graph/README.md) — typed graph
+- [04-structural-history/README.md](04-structural-history/README.md) — structural history
+- [05-embeddings/README.md](05-embeddings/README.md) — embeddings and trajectories
+- [06-placement-baseline/README.md](06-placement-baseline/README.md) — placement baseline
+- [08-review-report/README.md](08-review-report/README.md) — review process and release report
+- [project-space/README.md](project-space/README.md) — 3D space of documents and modules
+- [software-world-model.md](software-world-model.md) — software world model overview

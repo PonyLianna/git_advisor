@@ -1,16 +1,16 @@
-# Тесты, бенчмарки и производительность
+# Tests, Benchmarks, and Performance
 
-## Быстрая проверка
+## Quick checks
 
 ```bash
-# стандартный прогон
+# standard run
 python -m unittest discover -s tests
 
-# параллельный прогон (быстрее на многоядерных машинах)
+# parallel run (faster on multi-core machines)
 python scripts/test_fast.py
 ```
 
-Отдельные группы:
+Individual groups:
 
 ```bash
 python -m unittest tests.test_census tests.test_python_graph
@@ -19,43 +19,46 @@ python -m unittest tests.test_breaking_and_gate
 python -m unittest tests.test_scip_overlay tests.test_installer
 ```
 
-## Упаковка
+## Packaging
 
 ```bash
 uv build
 ```
 
-Проверьте, что в wheel попали `extractors/*.cjs` и `viewer/web/*`: это package-data в
-`pyproject.toml`.
+Verify that the wheel contains `extractors/*.cjs` and `viewer/web/*`: these are
+package-data entries in `pyproject.toml`.
 
-## Бенчмарки и перфоманс-гейт
+Publishing to PyPI/TestPyPI and configuring Trusted Publishing is documented in
+[07-publishing.md](../guides/07-publishing.md).
+
+## Benchmarks and performance gate
 
 ```bash
-# офлайн MCP benchmark (строит синтетический репозиторий, 7 инструментов + протокол)
+# offline MCP benchmark (builds a synthetic repository, 7 tools + protocol)
 python benchmarks/mcp_benchmark.py --output .benchmark_cache/mcp_stage.json
 
-# лёгкий перфоманс + токен-бюджет гейт (< 1 минуты)
+# lightweight performance + token-budget gate (< 1 minute)
 python benchmarks/perf_gate.py --repo .
 
-# кросс-репозиторный transfer smoke
+# cross-repository transfer smoke
 python benchmarks/cross_repo_transfer.py --quick
 ```
 
-`perf_gate.py` проверяет: холодную и инкрементальную индексацию, p50/p95 `advise`,
-бюджет компактного контекста (≤ 350 токенов), сниппеты (≤ 2000 токенов), время `gate`
-(< 500 мс внутри) и `freshness` (< 80 мс). Результат пишется в JSON, exit code ≠ 0 при
-провале любого порога.
+`perf_gate.py` checks cold and incremental indexing, `advise` p50/p95, the compact
+context budget (≤ 350 tokens), snippets (≤ 2000 tokens), `gate` time (< 500 ms internal),
+and `freshness` (< 80 ms). Results are written as JSON, with a non-zero exit code if any
+threshold fails.
 
-## Полезные скрипты
+## Useful scripts
 
-- `scripts/clean_caches.py` — безопасная очистка `.benchmark_cache` / `.pilot` (снимает
-  ReadOnly на Windows).
-- `scripts/test_fast.py` — параллельный запуск классов/чанков unittest в подпроцессах.
+- `scripts/clean_caches.py` — safely cleans `.benchmark_cache` / `.pilot` (clears
+  ReadOnly on Windows).
+- `scripts/test_fast.py` — runs unittest classes/chunks in parallel subprocesses.
 
-## Правила для новых тестов
+## Rules for new tests
 
-- Новую фичу закрывайте unit-тестом (чистая логика), integration-тестом (мини-git-репо +
-  SQLite) и, если есть MCP-интерфейс, проверкой JSON-RPC контракта.
-- Для MCP соблюдайте `isError: false` для восстановимых ошибок (`RecoverableToolGuidance`)
-  и `isError: true` для нарушения `--read-only`/неверных типов.
-- Любой новый параметр ответа делайте аддитивным и не ломайте существующие JSON-схемы.
+- Cover a new feature with a unit test (pure logic), an integration test (mini Git repo +
+  SQLite), and, when it has an MCP interface, a JSON-RPC contract check.
+- For MCP, use `isError: false` for recoverable errors (`RecoverableToolGuidance`) and
+  `isError: true` for `--read-only` violations or invalid types.
+- Any new response field must be additive and must not break existing JSON schemas.

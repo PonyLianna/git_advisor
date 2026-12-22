@@ -8,7 +8,7 @@ New here? Start with the [quickstart](docs/guides/01-quickstart.md) and [MCP set
 
 ## 3D Architecture Evolution
 
-![3D evolution of git_advisor dependencies and structure](docs/assets/structure-evolution-3d.gif)
+![3D evolution of git_advisor dependencies and structure](https://raw.githubusercontent.com/PonyLianna/git_advisor/main/docs/assets/structure-evolution-3d.gif)
 
 *Animated 3D view of the indexed file-dependency graph across 7 architectural milestones — from the v0.1 monolith through v0.2 and layered SOLID refactoring to the v1.0 release (**323 → 208 files**, **551 → 342 file dependencies**). Explore it interactively in 3D or 2D with history diff, breadcrumbs, and the 2D PCA embedding map via `git-advisor --db repo.sqlite view`.*
 
@@ -220,7 +220,7 @@ git-advisor --db repo.sqlite benchmark-outcomes
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full unit test suite (138 tests, zero external services required)
+# Run the full unit test suite (143 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

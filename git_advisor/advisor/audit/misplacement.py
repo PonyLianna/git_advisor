@@ -22,6 +22,14 @@ from git_advisor.advisor.grounding import CoChangeHistory, subsystem_for
 from git_advisor.advisor.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
 from git_advisor.advisor.risk_model import shift_aware_risk
 
+NON_ARCHITECTURAL_ROOTS = frozenset({"benchmarks", "scripts"})
+
+
+def _is_non_architectural_path(path: str) -> bool:
+    """Consumer-only roots (benchmarks/scripts) are not misplaced product modules."""
+    return path.split("/", 1)[0].casefold() in NON_ARCHITECTURAL_ROOTS
+
+
 from .shared import (
     IGNORE_SYMBOL_NAMES,
     NON_SYMBOL_KINDS,
@@ -99,7 +107,8 @@ def detect_misplacements(graph: Graph, history: CoChangeHistory | None,
     findings = []
     for path in sorted(tracked):
         basename = path.rsplit("/", 1)[-1]
-        if _is_test_path(path) or basename in PROTECTED_FILENAMES or path in shims:
+        if (_is_test_path(path) or _is_non_architectural_path(path)
+                or basename in PROTECTED_FILENAMES or path in shims):
             continue
         home = sub_of[path]
         hops = links.get(path, ())
@@ -114,7 +123,7 @@ def detect_misplacements(graph: Graph, history: CoChangeHistory | None,
         inbound_files: set[str] = set()
 
         for hop in hops:
-            if _is_test_path(hop.target):
+            if _is_test_path(hop.target) or _is_non_architectural_path(hop.target):
                 continue
             target_sub = sub_of.get(hop.target, ".")
             w = hub_weight(hop.target)

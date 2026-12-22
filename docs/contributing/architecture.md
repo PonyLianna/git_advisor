@@ -1,6 +1,6 @@
-# Архитектура `git_advisor` (v1.0)
+# `git_advisor` Architecture (v1.0)
 
-Одна страница: слои, направления зависимостей и границы продукта после финальной зачистки.
+One page: layers, dependency directions, and product boundaries after the final cleanup.
 
 ```mermaid
 flowchart LR
@@ -16,61 +16,64 @@ flowchart LR
     API --> Web["viewer/web (zero-build ES modules + local vendor)"]
 ```
 
-Зависимости направлены строго внутрь: `interfaces -> application -> domain`; `infrastructure`
-реализует порты `domain.contracts` (`UnitOfWork`, `GitClient`, `AuditRule`, `LanguageExtractor`)
-и не импортирует `interfaces`. `domain/` — чистый Python + Pydantic, без диска, сети и SQL.
+Dependencies point strictly inward: `interfaces -> application -> domain`; `infrastructure`
+implements ports from `domain.contracts` (`UnitOfWork`, `GitClient`, `AuditRule`,
+`LanguageExtractor`) and does not import `interfaces`. `domain/` is pure Python + Pydantic,
+with no disk, network, or SQL access.
 
-## Пакеты
+## Packages
 
-- **`git_advisor/domain/`** — сущности (`Workspace`, `CommitRecord`, `GraphNode`,
-  `FreshnessReport`), контракты, нормализация путей/текста/секретов и конверт ответа
+- **`git_advisor/domain/`** — entities (`Workspace`, `CommitRecord`, `GraphNode`,
+  `FreshnessReport`), contracts, path/text/secret normalization, and the response envelope
   (`high/medium/low/speculative`).
-- **`git_advisor/application/`** — сценарии `IndexingService`, `AdviseService`,
-  `AuditService` (реестр `AuditRule`), `GateService`, `TestSelectorService`, `VerifyService`.
-  Получают фабрику `UnitOfWork`; без `sqlite3`, `json.loads`/`json.dumps` и git-процессов.
-- **`git_advisor/infrastructure/`** — SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`)
-  и реестр экстракторов.
-- **`git_advisor/interfaces/`** — Typer CLI (`main.py` + `query.py` + `install.py`),
-  MCP-сервер (`BaseTool`/`ToolRegistry`, JSON Schema из Pydantic), FastAPI (`create_app`,
-  CSP/Origin middleware, OpenAPI `/docs`). Старый `argparse`-слой не входит в поставку.
-- **`git_advisor/viewer/`** — Uvicorn-обёртка `Viewer`/`serve` на `127.0.0.1` и модульный
-  zero-build фронтенд (`web/index.html`, `web/styles`, `web/src`, `web/vendor`).
-  Legacy-страницы `/reuse`, `/planning` и их API удалены; соответствующие 404 защищены
-  специальным guard-списком.
-- **`git_advisor/core/`, `advisor/`, `extractors/`** — рабочий движок продукта:
-  `core/direction.py` (action tags/роли/similarity), `core/hurdle.py` (TextHistory),
+- **`git_advisor/application/`** — use cases `IndexingService`, `AdviseService`,
+  `AuditService` (an `AuditRule` registry), `GateService`, `TestSelectorService`, and
+  `VerifyService`. They receive a `UnitOfWork` factory and contain no `sqlite3`,
+  `json.loads`/`json.dumps`, or Git subprocesses.
+- **`git_advisor/infrastructure/`** — the SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`)
+  and the extractor registry.
+- **`git_advisor/interfaces/`** — the Typer CLI (`main.py` + `query.py` + `install.py`),
+  the MCP server (`BaseTool`/`ToolRegistry`, JSON Schema generated from Pydantic), and
+  FastAPI (`create_app`, CSP/Origin middleware, OpenAPI `/docs`). The old `argparse` layer
+  is not part of the distribution.
+- **`git_advisor/viewer/`** — the Uvicorn wrapper `Viewer`/`serve` bound to `127.0.0.1`
+  and the modular zero-build frontend (`web/index.html`, `web/styles`, `web/src`,
+  `web/vendor`). Legacy `/reuse` and `/planning` pages and their APIs were removed;
+  corresponding 404 responses are protected by an explicit guard list.
+- **`git_advisor/core/`, `advisor/`, `extractors/`** — the product engine:
+  `core/direction.py` (action tags/roles/similarity), `core/hurdle.py` (`TextHistory`),
   `core/structure_embedding.py`, `core/graph_actions.py` (`observed_call_cycles`),
-  `core/local_model.py` (локальный Ollama для `agent-loop` и `advise --ollama-model`),
-  `advisor/plan_compare.py` (компактное сравнение планов для `advise --ollama-model`).
+  `core/local_model.py` (local Ollama for `agent-loop` and `advise --ollama-model`),
+  and `advisor/plan_compare.py` (compact plan comparison for `advise --ollama-model`).
 
-## Удалённый исследовательский слой
+## Removed research layer
 
-Каталоги `git_advisor/research/` (26 модулей) и старый `git_advisor/cli/` (argparse),
-legacy-страницы вьюера и соответствующие тесты/фикстуры удалены из `main`. Полный
-снимок до зачистки сохранён локально в ветке `archive/full-v1.0` и аннотированном теге
-`archive/v1.0-pre-prune`. JEPA-код и JEPA-документация в рабочем дереве отсутствуют.
+`git_advisor/research/` (26 modules), the old `git_advisor/cli/` (argparse), legacy viewer
+pages, and their tests/fixtures were removed from `main`. A full pre-cleanup snapshot is
+preserved locally in the `archive/full-v1.0` branch and the annotated tag
+`archive/v1.0-pre-prune`. JEPA code and JEPA documentation are absent from the working tree.
 
-## Совместимость
+## Compatibility
 
-Живые продуктовые пути импорта (`git_advisor.git`, `git_advisor.index`, `git_advisor.advise`,
-`git_advisor.advisor.structure_audit` и др.) поддерживаются ленивым meta-path alias в
-`git_advisor/__init__.py` (`LEGACY_ALIASES`). Алиасы на `research/`, `cli/` и удалённые
-facade-модули (`advisor.envelope`, `advisor.mcp_server`, `viewer.app`) удалены; typed-
-конверт и MCP-сервер импортируются из `domain.envelope` и `interfaces.mcp`.
+Live product import paths (`git_advisor.git`, `git_advisor.index`, `git_advisor.advise`,
+`git_advisor.advisor.structure_audit`, etc.) are supported by a lazy meta-path alias in
+`git_advisor/__init__.py` (`LEGACY_ALIASES`). Aliases for `research/`, `cli/`, and removed
+facade modules (`advisor.envelope`, `advisor.mcp_server`, `viewer.app`) are gone; the typed
+envelope and MCP server are imported from `domain.envelope` and `interfaces.mcp`.
 
-## Тесты
+## Tests
 
-- `tests/unit/` — домен и сервисы на `InMemoryUoW` (< 1 с, без SQLAlchemy).
-- `tests/integration/` — SQLAlchemy UoW (commit/rollback/read-only), реестр экстракторов.
-- `tests/contract/` — OpenAPI FastAPI и JSON Schema MCP-инструментов из Pydantic.
-- `tests/test_*.py` — продуктовые сквозные и регрессионные проверки (advise, audit,
-  select-tests, gate, verifier, agent-loop, MCP, viewer, indexing, benchmarks/space_bridge.py).
+- `tests/unit/` — domain and services on `InMemoryUoW` (< 1 s, no SQLAlchemy).
+- `tests/integration/` — SQLAlchemy UoW (commit/rollback/read-only) and extractor registry.
+- `tests/contract/` — FastAPI OpenAPI and MCP JSON Schema generated from Pydantic.
+- `tests/test_*.py` — product end-to-end and regression checks (advise, audit,
+  select-tests, gate, verifier, agent-loop, MCP hot-reload, viewer, indexing, `benchmarks/space_bridge.py`).
 
-## Принципы
+## Principles
 
-- Быстро, локально, zero-GPU, одна SQLite-база.
-- `analyze/read` команды не мутируют исходный репозиторий; `verify-refactor` работает в
-  временном `git archive` checkout.
-- Изменение схем ответов делайте аддитивным (`envelope`, `truncation` и т.п.), чтобы не
-  ломать MCP-клиентов и существующие бенчмарки.
-- `viewer/web` не требует npm/сборки; сторонние ассеты только локально в `vendor/`.
+- Fast, local, zero-GPU, one SQLite database.
+- `analyze/read` commands do not mutate the source repository; `verify-refactor` runs in
+  a temporary `git archive` checkout.
+- Response schema changes must be additive (`envelope`, `truncation`, etc.) so MCP clients
+  and existing benchmarks do not break.
+- `viewer/web` requires no npm or build step; third-party assets live only locally in `vendor/`.

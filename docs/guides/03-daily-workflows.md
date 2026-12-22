@@ -1,40 +1,41 @@
-# Ежедневные сценарии
+# Daily Workflows
 
-Во всех примерах `DB` — путь к SQLite-индексу (`--db repo.sqlite`).
+In all examples, `DB` is the path to the SQLite index (`--db repo.sqlite`).
 
-## 1. Перед новой фичей: что затронет изменение
+## 1. Before a new feature: what will the change affect?
 
 ```bash
-python -m git_advisor --db $DB advise "добавить проверку срока действия токена при логине" --llm-context
+python -m git_advisor --db $DB advise "add token expiry validation on login" --llm-context
 ```
 
-Смотрите в первую очередь на `files[].path`, `blast_radius` и `confidence_gate`. Если
-`confidence_tier` равен `low` или `speculative`, агент честно говорит, что данных мало:
-не делайте выводов о безопасности по такому ответу.
+Start with `files[].path`, `blast_radius`, and `confidence_gate`. If `confidence_tier`
+is `low` or `speculative`, the agent explicitly reports that there is not enough data:
+do not draw safety conclusions from that response.
 
-Нужны реальные строки кода вокруг найденных символов?
+Need real source lines around matched symbols?
 
 ```bash
 python -m git_advisor --db $DB advise "..." --llm-context --include-snippets
 ```
 
-Сниппеты режутся по токен-бюджету (≤ 18000 символов бюджета `max_tokens` (по умолчанию)`), секреты вида `sk-...`, `ghp_...`,
-`Bearer ...`, `AKIA...` и приватные ключи замазываются в `[REDACTED]`.
+Snippets are trimmed to the token budget (`max_tokens`, default 18000; the viewer slider
+covers 500–4000), and secrets such as `sk-...`, `ghp_...`, `Bearer ...`, `AKIA...`, and
+private keys are redacted to `[REDACTED]`.
 
-## 2. Перед рефакторингом: структура и песочная проверка
+## 2. Before a refactor: structure and sandbox verification
 
 ```bash
 python -m git_advisor --db $DB optimize-structure --llm-context
 python -m git_advisor --db $DB verify-refactor --candidate dead-1 --record
 ```
 
-`verify-refactor` распаковывает базовый коммит через `git archive` во временный каталог,
-применяет правки, запускает выбранные тесты и строит граф заново. Исходный репозиторий не
-меняется. Итог: `CERTIFIED_SAFE` либо явный отказ (`REJECTED_TESTS_FAILED`,
+`verify-refactor` exports the base commit with `git archive` into a temporary directory,
+applies edits, runs selected tests, and rebuilds the graph. The source repository is not
+modified. The result is `CERTIFIED_SAFE` or an explicit rejection (`REJECTED_TESTS_FAILED`,
 `REJECTED_NEW_CYCLE`, `REJECTED_SYNTAX_ERROR`, `REJECTED_EDIT_ERROR`,
-`REJECTED_BREAKING_API` при `--strict-api`).
+`REJECTED_BREAKING_API` with `--strict-api`).
 
-Структурные правки тела функции и вставка после символа:
+Structural function-body edits and insertion after a symbol:
 
 ```json
 [
@@ -43,27 +44,27 @@ python -m git_advisor --db $DB verify-refactor --candidate dead-1 --record
 ]
 ```
 
-Сохраните в `edits.json` и передайте `--edits edits.json`.
+Save this to `edits.json` and pass `--edits edits.json`.
 
-## 3. Перед коммитом: быстрый gate
+## 3. Before committing: the fast gate
 
 ```bash
 python -m git_advisor --db $DB gate --staged
 python -m git_advisor --db $DB gate --staged --strict-api
 ```
 
-- `PASS` — всё чисто.
-- `WARN` — сломан публичный API, превышен blast-radius порог (`--threshold`) или риск высок.
-- `BLOCK` — новый жёсткий цикл импортов (или API-поломка при `--strict-api`).
+- `PASS` — everything is clean.
+- `WARN` — public API breakage, a blast radius above `--threshold`, or high risk.
+- `BLOCK` — a new hard import cycle (or API breakage with `--strict-api`).
 
-Тесты gate не запускает, работает за доли секунды. Его же можно вызвать через MCP
-инструментом `git_advisor_gate`.
+The gate does not run tests and finishes in fractions of a second. It is also available
+via the `git_advisor_gate` MCP tool.
 
-## 4. Какие тесты запустить
+## 4. Which tests to run
 
 ```bash
 python -m git_advisor --db $DB select-tests --file src/auth/session.py
 git-advisor --db $DB select-tests --file src/auth/session.py --output selection.json
 ```
 
-Ответ содержит минимальный набор тест-файлов и готовую команду запуска.
+The response contains a minimal set of test files and a ready-to-run command.

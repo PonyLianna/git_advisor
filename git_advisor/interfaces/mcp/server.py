@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 import sys
 from typing import BinaryIO
 
+import git_advisor
 from git_advisor.domain.normalization import PathNormalizer
+from git_advisor.interfaces.mcp.hot_reload import ModuleReloader
 from git_advisor.interfaces.mcp.tools import (
     DEFAULT_REGISTRY,
     PRESETS,
@@ -36,14 +39,33 @@ class McpServer:
 
     def __init__(self, database: Path | None = None, *, default_scope: str = ".",
                  read_only: bool = False, preset: str = "full",
-                 registry: ToolRegistry | None = None):
+                 registry: ToolRegistry | None = None, hot_reload: bool = True):
         if preset not in PRESETS:
             raise ValueError(f"Unknown MCP preset {preset!r}; choose one of {', '.join(PRESETS)}.")
         self.database = Path(database) if database is not None else None
         self.default_scope = PathNormalizer.normalize(default_scope)
         self.read_only = read_only
         self.preset = preset
+        self._uses_default_registry = registry is None
         self.registry = registry or DEFAULT_REGISTRY
+        package_root = Path(git_advisor.__file__).resolve().parent if git_advisor.__file__ else Path().resolve()
+        self._reloader = ModuleReloader(
+            "git_advisor", package_root,
+            exclude=(__name__, "git_advisor.interfaces.mcp.hot_reload", "git_advisor.__main__"),
+        ) if hot_reload else None
+
+    def _refresh_code(self) -> None:
+        """Reload edited package modules so long-lived stdio sessions do not use stale code."""
+        if self._reloader is None:
+            return
+        reloaded = self._reloader.refresh()
+        if reloaded and self._uses_default_registry:
+            tools_module = sys.modules.get("git_advisor.interfaces.mcp.tools")
+            if tools_module is None:
+                tools_module = importlib.import_module("git_advisor.interfaces.mcp.tools")
+            registry = getattr(tools_module, "DEFAULT_REGISTRY", None)
+            if registry is not None:
+                self.registry = registry
 
     def _available(self) -> list[BaseTool]:
         allowed = set(PRESETS[self.preset])
@@ -53,9 +75,11 @@ class McpServer:
         return tools
 
     def tools(self) -> list[dict]:
+        self._refresh_code()
         return [tool.schema() for tool in self._available()]
 
     def call_tool(self, name: str, arguments: dict) -> dict:
+        self._refresh_code()
         exposed = {tool.name: tool for tool in self._available()}
         if name not in self.registry.tools:
             raise ValueError(f"Unknown MCP tool: {name!r}")
@@ -160,10 +184,11 @@ def _write_framed_message(stream: BinaryIO, payload: dict, framing: str) -> None
 
 def serve_stdio(database: Path | None = None, *, default_scope: str = ".", read_only: bool = False,
                 stdin: BinaryIO | None = None, stdout: BinaryIO | None = None,
-                preset: str = "full") -> int:
+                preset: str = "full", hot_reload: bool = True) -> int:
     in_stream = stdin or sys.stdin.buffer
     out_stream = stdout or sys.stdout.buffer
-    server = McpServer(database, default_scope=default_scope, read_only=read_only, preset=preset)
+    server = McpServer(database, default_scope=default_scope, read_only=read_only, preset=preset,
+                       hot_reload=hot_reload)
     while True:
         try:
             msg, framing = _read_framed_message(in_stream)

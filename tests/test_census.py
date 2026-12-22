@@ -43,6 +43,8 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(classify_file("pkg/mod.pb.go").recommended_exclude, "**/*.pb.go")
         self.assertEqual(classify_file("lib/free.freezed.dart").role, "generated")
         self.assertEqual(classify_file("tests/test_orders.py").role, "test")
+        self.assertEqual(classify_file("git_advisor/advisor/test_selector.py").role, "code")
+        self.assertEqual(classify_file("git_advisor/application/test_selector.py").role, "code")
         self.assertEqual(classify_file("src/orders.py").role, "code")
         self.assertEqual(classify_file("src/orders.py").recommended_exclude, None)
         self.assertTrue(is_excluded("any/__fixtures__/data.py", ["**/__fixtures__/**"]))

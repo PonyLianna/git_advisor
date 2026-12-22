@@ -1,106 +1,112 @@
-# Быстрый старт за 3 минуты
+# Quick Start in 3 Minutes
 
-Нужны Python 3.10+ и Git. Для `advise` и `optimize-structure` нужен `numpy`
-(он входит в extra `embeddings`).
+You need Python 3.10+ and Git. `advise` and `optimize-structure` also require `numpy`
+(available in the `embeddings` extra).
 
-## 1. Установка
+## 1. Installation
 
-Если `pip` есть в окружении:
+If `pip` is available in your environment:
 
 ```bash
 pip install -e ".[embeddings,web]"
 ```
 
-Если `pip` нет (частая ситуация и на Windows), используйте `uv`:
+If `pip` is unavailable (common on Windows), use `uv`:
 
 ```bash
 uv pip install -e ".[embeddings,web]"
 ```
 
-Проверка:
+Verify the installation:
 
 ```bash
 python -m git_advisor --help
 ```
 
-## 2. Что внутри репозитория (необязательно)
+## 2. Repository inventory (optional)
 
-`census` за секунду показывает, какие файлы код, тесты, фикстуры и сгенерированное, и что
-стоит исключить из индекса:
+`census` takes about a second and shows which files are code, tests, fixtures, or
+generated artifacts, and what is worth excluding from the index:
 
 ```bash
 python -m git_advisor census /path/to/your-repo
 ```
 
-Чтобы записать рекомендуемые исключения в `.git-advisor.json` (файл опционален и создаётся
-только по явному флагу):
+To write recommended exclusions to `.git-advisor.json` (the file is optional and is
+created only with an explicit flag):
 
 ```bash
 python -m git_advisor census /path/to/your-repo --write-config
 ```
 
-## 3. Построить индекс
+## 3. Build the index
 
 ```bash
 python -m git_advisor --db repo.sqlite index /path/to/your-repo --limit 100
 ```
 
-Без `--db` и без локального `.git-advisor.sqlite` индекс сохраняется в
-`~/.git-advisor/indexes/<slug>-<sha256(realpath)[:12]>.sqlite` (удобно, если не хотите
-мусорить в репозитории).
+Without `--db` and without a local `.git-advisor.sqlite`, the index is stored at
+`~/.git-advisor/indexes/<slug>-<sha256(realpath)[:12]>.sqlite` (useful if you do not want
+to add files to the repository).
 
-## 4. Спросить советника
+## 4. Ask the advisor
 
 ```bash
 python -m git_advisor --db repo.sqlite advise "fix token refresh expiry on login" --llm-context
 ```
 
-В ответе компактный контекст для LLM: ранжированные файлы, оценка числа затронутых файлов
-(`blast radius`), уровень риска и `confidence_tier`. Обычно укладывается в 200–330 токенов.
+The response is compact LLM context: ranked files, an estimate of the number of affected
+files (`blast radius`), the risk level, and `confidence_tier`. It usually fits within
+200–330 tokens.
 
-## 5. Проверить изменения перед коммитом
+## 5. Check changes before committing
 
 ```bash
 python -m git_advisor --db repo.sqlite gate --staged
 ```
 
-Быстрый (`< 500 мс`) ответ `PASS | WARN | BLOCK` без запуска тестов: новые циклы импортов
-дают `BLOCK`, изменения публичного API — `WARN` (или `BLOCK` с `--strict-api`), большой
-радиус изменений — `WARN`.
+A fast (`< 500 ms`) `PASS | WARN | BLOCK` verdict without running tests: new import
+cycles produce `BLOCK`, public API changes produce `WARN` (or `BLOCK` with `--strict-api`),
+and a large blast radius produces `WARN`.
 
-Дальше: [подключение MCP](02-mcp-setup.md) или [ежедневные сценарии](03-daily-workflows.md).
+Next: [MCP setup](02-mcp-setup.md) or [daily workflows](03-daily-workflows.md).
 
-## 6. Веб-вьюер (`view`)
+## 6. Web viewer (`view`)
 
 ```bash
 python -m git_advisor --db repo.sqlite view
 ```
 
-Вьюер открывается на `127.0.0.1` и работает без сборки и CDN. В шапке — переключатель
-индексов, бейджи **Freshness** (кнопка **Re-index** появляется при отставании) и **SCIP / AST only**,
-переключатель тёмной/светлой темы и вкладки продуктовых сценариев.
+The viewer opens on `127.0.0.1` and works without a build step or CDN. The header
+contains an index switcher, **Freshness** badges (with a **Re-index** button when the
+index is behind), **SCIP / AST only** status, a dark/light theme toggle, and tabs for
+product workflows.
 
-Пять вкладок:
+Five tabs:
 
-1. **Advise & Impact** — естественный запрос, фильтры `path:`, `name:`, `kind:`, `Include code snippets`
-   с бюджетом; результат показывает `confidence_tier`, `confidence_factors`, шкалу `Blast Radius 90% CI`,
-   `problem_risk`, ранжированные файлы (клик центрирует граф и рисует `witness_path`), сниппеты и
-   кнопку **Copy LLM context**; предупреждения `dynamic_boundaries` раскрываются внизу.
-2. **Graph & Topology** — граф с оверлеями **God nodes**, **Bridges**, **Cycles**, **Blast radius**,
-   пунктиром для `HEURISTIC` рёбер, цветами `INHERITS`/`REFERENCES`/`symbol`; при > 160 узлах
-   директории сворачиваются в кластеры (клик/двойной клик раскрывает). Кнопки **Export report**
-   (скачивает `GRAPH_REPORT.md`) и быстрые действия в инспекторе: **Select tests**, **Show Blast Radius**,
-   **Run Gate on file**, **Copy path:line**.
-3. **Audit & Refactor** — кандидаты `optimize-structure` с фильтрами Dead code / AST clones / Cycles /
-   Misplaced, подсветкой на графе, **Verify in Sandbox** (вердикт, дельта графа, подобранные тесты)
-   и тумблером **Strict API**.
-4. **Pre-Commit Gate & Tests** — светофор `PASS | WARN | BLOCK` с блоками причин (`new_cycle`,
-   `breaking_api`, `high_risk`, `blast_radius_exceeded`, `incomplete_walk`), 2-осевой риск
-   Upstream/Downstream и Smart Test Selector с объяснением причин выбора тестов и **Copy test command**.
-5. **Corpus & Setup** — `census` (доли code/test/fixture/generated, таблица языков), рекомендованные
-   исключения с **Apply .git-advisor.json**, подсказки SCIP и мастер MCP-подключения для Antigravity,
-   Codex, Cursor и Hermes (готовый JSON/TOML/YAML-сниппет и CLI-команда, кнопка Copy).
+1. **Advise & Impact** — a natural-language request, `path:`, `name:`, and `kind:`
+   filters, and budgeted `Include code snippets`; results show `confidence_tier`,
+   `confidence_factors`, the `Blast Radius 90% CI` scale, `problem_risk`, ranked files
+   (clicking centers the graph and draws `witness_path`), snippets, and a **Copy LLM
+   context** button; `dynamic_boundaries` warnings expand at the bottom.
+2. **Graph & Topology** — a graph with **God nodes**, **Bridges**, **Cycles**, and
+   **Blast radius** overlays, dashed lines for `HEURISTIC` edges, and colors for
+   `INHERITS` / `REFERENCES` / `symbol`; above 160 nodes, directories collapse into
+   clusters (click or double-click to expand). **Export report** downloads
+   `GRAPH_REPORT.md`, and inspector quick actions include **Select tests**, **Show Blast
+   Radius**, **Run Gate on file**, and **Copy path:line**.
+3. **Audit & Refactor** — `optimize-structure` candidates with Dead code / AST clones /
+   Cycles / Misplaced filters, graph highlighting, **Verify in Sandbox** (verdict, graph
+   delta, selected tests), and a **Strict API** toggle.
+4. **Pre-Commit Gate & Tests** — a `PASS | WARN | BLOCK` traffic light with reason cards
+   (`new_cycle`, `breaking_api`, `high_risk`, `blast_radius_exceeded`, `incomplete_walk`),
+   a two-axis Upstream/Downstream risk view, and Smart Test Selector with selection
+   reasons and **Copy test command**.
+5. **Corpus & Setup** — `census` (code/test/fixture/generated shares and a language
+   table), recommended exclusions with **Apply .git-advisor.json**, SCIP hints, and an
+   MCP setup wizard for Antigravity, Codex, Cursor, and Hermes (ready-to-use
+   JSON/TOML/YAML snippets and a CLI command with a Copy button).
 
-Горячие клавиши: `/` — поиск по узлам, `1–5` — вкладки, `F` — Fit, `Esc` — сброс фокуса.
-В режиме `--read-only` мутирующие кнопки и маршруты (`connect`, `verify-refactor`, `gate`,
-`exclude`, `reindex`, переключение индексов) скрыты и возвращают 404/403 на сервере.
+Keyboard shortcuts: `/` — node search, `1–5` — tabs, `F` — fit, `Esc` — reset focus.
+In `--read-only` mode, mutating buttons and routes (`connect`, `verify-refactor`, `gate`,
+`exclude`, `reindex`, index switching) are hidden and return 404/403 on the server.

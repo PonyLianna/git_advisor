@@ -1,45 +1,46 @@
-# Языки и SCIP
+# Languages and SCIP
 
-## Что работает из коробки
+## What works out of the box
 
-- **Python** — основной язык: AST-разбор (функции, классы, вызовы, импорты, декораторы,
-  FastAPI-роуты, ORM-модели), `INHERITS` и `REFERENCES`, мёртвый код, клоны, циклы импортов.
-- **TypeScript / JavaScript** — через `typescript_graph.cjs` (если установлен Node.js):
-  символы, `IMPORTS`, `CALLS`, HTTP-связи.
-- **C / C++** — если установлен `tree_sitter` (`.[native]`): include-пути, вызовы, классы.
-- **Другие языки (Go, Java, Rust, C#, ...)** — базовые файловые узлы плюс **SCIP overlay**,
-  если вы собрали SCIP-артефакт в CI.
+- **Python** — the primary language: AST parsing (functions, classes, calls, imports,
+  decorators, FastAPI routes, ORM models), `INHERITS` and `REFERENCES`, dead code, clones,
+  and import cycles.
+- **TypeScript / JavaScript** — via `typescript_graph.cjs` (when Node.js is installed):
+  symbols, `IMPORTS`, `CALLS`, and HTTP links.
+- **C / C++** — when `tree_sitter` is installed (`.[native]`): include paths, calls, and classes.
+- **Other languages (Go, Java, Rust, C#, ...)** — basic file nodes plus the **SCIP overlay**
+  if you build a SCIP artifact in CI.
 
-## Как подключить SCIP
+## Connecting SCIP
 
-SCIP — это индекс символов от компилятора/тайпчекера (`scip-python`, `scip-java`,
-`scip-typescript` и т.д.). `git_advisor` читает бинарный `.scip` без `protobuf` (чистый
-wire-reader) и накладывает его только на tip-снимок:
+SCIP is a symbol index produced by a compiler or type checker (`scip-python`, `scip-java`,
+`scip-typescript`, etc.). `git_advisor` reads the binary `.scip` file without `protobuf`
+(a pure wire reader) and overlays it only onto the tip snapshot:
 
 ```bash
-# пример для Python
+# Python example
 scip-python index . --output index.scip
 
-# наложить SCIP на последний коммит
+# overlay SCIP onto the latest commit
 python -m git_advisor --db repo.sqlite index /path/to/your-repo --scip index.scip --limit 100
 ```
 
-После наложения кросс-файловые ссылки получают `method="scip"` и попадают в bucket `SCIP`
-в отчёте `report`.
+After the overlay, cross-file references get `method="scip"` and appear in the `SCIP`
+bucket in the `report` output.
 
-### Защита от тихой перезаписи (`scip-guard`)
+### Protection against silent overwrite (`scip-guard`)
 
-Если индекс уже содержит SCIP-покрытие, повторный `index` **без** `--scip` завершится
-ошибкой, чтобы не потерять компиляторные рёбра. Осознанный откат:
+If the index already contains SCIP coverage, running `index` again **without** `--scip`
+fails so compiler-verified edges are not lost. To intentionally downgrade:
 
 ```bash
 python -m git_advisor --db repo.sqlite index /path/to/your-repo --allow-scip-downgrade
 ```
 
-## Как расширять
+## Extending support
 
-Если хотите добавить язык без SCIP и `tree-sitter` — см.
+If you want to add a language without SCIP or `tree-sitter`, see
 [adding-an-extractor.md](../contributing/adding-an-extractor.md).
 
-Пока для языка нет парсера, `gate` и `advise` не делают вид, что риск нулевой: в
-`risk_axes.unused_axes` появится `unsupported_language`, а `incomplete_walk = true`.
+While a language has no parser, `gate` and `advise` do not pretend the risk is zero:
+`risk_axes.unused_axes` includes `unsupported_language`, and `incomplete_walk = true`.

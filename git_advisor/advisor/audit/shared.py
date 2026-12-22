@@ -14,6 +14,7 @@ from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
 from git_advisor.domain.normalization import repo_path
+from git_advisor.core.census import is_test_path
 from git_advisor.domain.normalization import words
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.advisor.calibration import fit_log_cqr_hurdle
@@ -56,15 +57,7 @@ FRAMEWORK_DECORATOR_KEYWORDS = (
 
 
 def _is_test_path(path: str) -> bool:
-    norm = f"/{path.strip('/')}/"
-    name = path.rsplit("/", 1)[-1]
-    return (
-        "/tests/" in norm
-        or "/testing/" in norm
-        or name.startswith("test_")
-        or name.endswith("_test.py")
-        or name == "conftest.py"
-    )
+    return is_test_path(path)
 
 
 def _normalize_symbol(name: str) -> str:

@@ -1,31 +1,31 @@
-# Как добавить поддержку языка / фреймворка
+# Adding Support for a Language / Framework
 
-1. **Определитесь с уровнем.**
-   - Есть готовый компиляторный SCIP-генератор (`scip-go`, `scip-java`, ...) — не пишите
-     парсер: достаточно собирать `.scip` в CI и передавать `--scip`.
-   - Есть `tree-sitter` — добавьте экстрактор по образцу `extractors/native_cpp.py`.
-   - Иначе — чистый Python-парсер по образцу `extractors/python_ast.py`.
+1. **Choose the level.**
+   - A compiler-grade SCIP generator exists (`scip-go`, `scip-java`, ...) — do not write a
+     parser: build `.scip` in CI and pass `--scip`.
+   - `tree-sitter` support exists — add an extractor modeled on `extractors/native_cpp.py`.
+   - Otherwise — write a pure Python parser modeled on `extractors/python_ast.py`.
 
-2. **Контракт экстрактора.** Экстрактор получает `Graph`, пути файлов и (при наличии)
-   lineage-id и наполняет граф узлами (`node.kind`, имя, путь, строка) и рёбрами
-   `graph.add_edge(source, relation, target, path, line, method)`. Обязательно указывайте
-   честный `method`: `scip`, `*-ast`, либо `heuristic-*` — по нему строится разбивка
-   `SCIP / AST / HEURISTIC` в отчёте.
+2. **Extractor contract.** The extractor receives a `Graph`, file paths, and (when
+   available) lineage IDs, and populates the graph with nodes (`node.kind`, name, path,
+   line) and edges via `graph.add_edge(source, relation, target, path, line, method)`.
+   Always set an honest `method`: `scip`, `*-ast`, or `heuristic-*`; this drives the
+   `SCIP / AST / HEURISTIC` breakdown in reports.
 
-3. **Подключение.** В `extractors/base.py` выберите парсер по расширению; для нового
-   метода обновите `EXTRACTOR_VERSION` — это инвалидирует кэш при переиндексации.
+3. **Wiring.** In `extractors/base.py`, select the parser by file extension; when adding a
+   new method, bump `EXTRACTOR_VERSION` so reindexing invalidates the cache.
 
-4. **Census.** Если у языка есть сгенерированные файлы (`.pb.go`, `_pb2.py`, `.min.js`),
-   добавьте суффикс в `core/census.py` → `classify_file`, чтобы они не портили выдачу.
+4. **Census.** If the language has generated files (`.pb.go`, `_pb2.py`, `.min.js`), add
+   the suffix to `core/census.py` → `classify_file` so they do not pollute results.
 
-5. **Проверка.** Добавьте юнит-тест на маленьком примере исходника: ожидаемые узлы, рёбра,
-   отсутствие дублей `CALLS`/`REFERENCES`, и прогоните:
+5. **Verification.** Add a unit test on a small source example: expected nodes, edges, no
+   duplicate `CALLS`/`REFERENCES`, then run:
 
 ```bash
 python -m unittest tests.test_python_graph tests.test_census
 python benchmarks/perf_gate.py
 ```
 
-6. **Честность при обрыве.** Если парсер не умеет язык, `risk_model.structural_risk_axes`
-   должен вернуть `unused_axes: [{"reason": "unsupported_language", ...}]` и
-   `incomplete_walk: true` — не молчаливый `low`.
+6. **Honesty on incomplete coverage.** If the parser does not support a language,
+   `risk_model.structural_risk_axes` must return `unused_axes: [{"reason": "unsupported_language", ...}]`
+   and `incomplete_walk: true` instead of a silent `low`.

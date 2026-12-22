@@ -58,6 +58,28 @@ def _norm(path: str) -> str:
     return path.replace("\\", "/").strip("/").removeprefix("./")
 
 
+def is_test_path(rel_path: str) -> bool:
+    """Return True for paths that are unmistakably tests, not product modules named test_*.
+
+    Test directories are authoritative. Outside test directories, only unmistakable
+    test suffixes (``_test.py``/``.test.*``/``.spec.*``) or pytest's ``conftest.py``
+    count; a product module named ``test_selector.py`` remains code. ``select_tests``
+    adds an AST check for colocated test modules when source text is available.
+    """
+    norm = _norm(rel_path)
+    path = PurePosixPath(norm)
+    parts = path.parts
+    name = parts[-1].casefold() if parts else norm.casefold()
+    folded_dirs = [part.casefold() for part in parts[:-1]]
+    if any(folded in TEST_DIRS for folded in folded_dirs):
+        return True
+    if name == "conftest.py":
+        return True
+    if "_test." in name or ".test." in name or ".spec." in name:
+        return True
+    return False
+
+
 def classify_file(rel_path: str) -> FileClassification:
     """Classify one repo-relative path with priority fixture > generated > test > code."""
     norm = _norm(rel_path)
@@ -73,10 +95,7 @@ def classify_file(rel_path: str) -> FileClassification:
     for suffix in GENERATED_SUFFIXES:
         if folded_name.endswith(suffix.casefold()):
             return FileClassification("generated", f"generated suffix: {suffix}", f"**/*{suffix}")
-    if (any(folded in TEST_DIRS for folded in folded_dirs)
-            or folded_name.startswith("test_") or "_test." in folded_name
-            or ".test." in folded_name or ".spec." in folded_name
-            or folded_name in {"conftest.py", "test.py"}):
+    if is_test_path(norm):
         return FileClassification("test", "test directory or filename", None)
     return FileClassification("code", "source or configuration", None)
 

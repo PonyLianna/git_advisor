@@ -1,74 +1,74 @@
-# Если что-то пошло не так
+# Troubleshooting
 
 ## `No module named pip`
 
-В окружении без `pip` используйте:
+In an environment without `pip`, use:
 
 ```bash
 uv pip install -e ".[embeddings,web]"
 ```
 
-Для сборки wheel:
+To build a wheel:
 
 ```bash
 uv build
 ```
 
-## Windows: `corepack` / `pnpm` не нужен
+## Windows: `corepack` / `pnpm` are not needed
 
-`git_advisor` — Python-проект; Node.js нужен только для TypeScript-экстрактора
-(`typescript_graph.cjs`). Если Node не установлен, Python-часть работает полностью.
+`git_advisor` is a Python project; Node.js is needed only for the TypeScript extractor
+(`typescript_graph.cjs`). If Node is not installed, the Python side works completely.
 
-## Долгие пути и `PermissionError`
+## Long paths and `PermissionError`
 
-- Индексы по умолчанию вне репо пишутся в `~/.git-advisor/indexes/`; путь можно изменить
-  переменной `GIT_ADVISOR_INDEX_CACHE_DIR`.
-- Если остались гигабайтные локальные кэши (`.benchmark_cache`, `.pilot`), очистите их
-  безопасно (на Windows снимет атрибут ReadOnly):
+- Default indexes outside the repository are stored in `~/.git-advisor/indexes/`; change
+  the path with the `GIT_ADVISOR_INDEX_CACHE_DIR` environment variable.
+- If gigabyte-sized local caches remain (`.benchmark_cache`, `.pilot`), clean them safely
+  (the script clears the ReadOnly attribute on Windows):
 
 ```bash
 python scripts/clean_caches.py --dry-run
 python scripts/clean_caches.py
 ```
 
-## Предупреждения о CRLF
+## CRLF warnings
 
-В репозитории добавлен `.gitattributes` (`* text=auto eol=lf`). Если Git всё ещё шумит,
-выполните нормализацию линий один раз и перезапишите индекс.
+The repository includes `.gitattributes` (`* text=auto eol=lf`). If Git still warns,
+normalize line endings once and rebuild the index.
 
-## `scip-guard` ругается на понижение
+## `scip-guard` complains about a downgrade
 
-Индекс уже содержит SCIP-рёбра, а вы запустили `index` без `--scip`. Передайте `--scip`
-или явно разрешите откат: `--allow-scip-downgrade`.
+The index already contains SCIP edges, but you ran `index` without `--scip`. Pass `--scip`
+or explicitly allow the downgrade: `--allow-scip-downgrade`.
 
-## `advise` медленный или цифры не сходятся
+## `advise` is slow or numbers look off
 
-- Первый вызов поднимает `numpy`; он может занять около секунды.
-- После обновления кода или истории перестройте индекс: `index <repo> --limit 100`.
-- Проверьте `freshness` в ответе: `stale` означает, что индекс отстаёт от `HEAD` или
-  затронутые файлы грязные.
+- The first call loads `numpy`; it may take about a second.
+- After updating code or history, rebuild the index: `index <repo> --limit 100`.
+- Check `freshness` in the response: `stale` means the index is behind `HEAD` or focus
+  files are dirty.
 
-## Тесты
+## Tests
 
 ```bash
 python -m unittest discover -s tests
-# или параллельно (быстрее на многоядерной машине)
+# or in parallel (faster on multi-core machines)
 python scripts/test_fast.py
 ```
 
-Для бенчмарка MCP без сети:
+Offline MCP benchmark:
 
 ```bash
 python benchmarks/mcp_benchmark.py
 python benchmarks/perf_gate.py
 ```
 
-## `git_advisor` не находится как команда
+## `git_advisor` is not found as a command
 
-Пока пакет не установлен в PATH, запускайте через модуль:
+Until the package is installed on PATH, run it as a module:
 
 ```bash
 python -m git_advisor --help
 ```
 
-Либо установите проект в текущее окружение (`uv pip install -e ".[embeddings,web]"`).
+Or install the project into the current environment (`uv pip install -e ".[embeddings,web]"`).

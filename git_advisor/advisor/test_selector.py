@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 from git_advisor.core.direction import HALF_LIFE
-from git_advisor.core.census import classify_file
+from git_advisor.core.census import TEST_DIRS, classify_file, is_test_path
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
 from git_advisor.domain.normalization import repo_path
@@ -36,7 +36,12 @@ def _has_test_definitions(text: str) -> bool:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
             return True
         if isinstance(node, ast.ClassDef):
-            if node.name.startswith("Test") or any("TestCase" in ast.unparse(base) for base in node.bases):
+            if any("TestCase" in ast.unparse(base) for base in node.bases):
+                return True
+            if any(
+                isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_")
+                for item in node.body
+            ):
                 return True
     return False
 
@@ -61,13 +66,17 @@ def is_runnable_test_file(path: str, text: str | None = None) -> bool:
     dirs = {p.lower() for p in parts[:-1]}
     if dirs & EXTRA_EXCLUDE_TEST_DIRS:
         return False
-    in_test_dir = bool(dirs & {"tests", "testing", "test"})
+    in_test_dir = bool(dirs & TEST_DIRS)
     if in_test_dir:
         return True
-    is_test_name = filename.startswith("test_") or filename.endswith("_test.py")
+    is_test_name = filename.startswith("test_") or filename.endswith("_test.py") or is_test_path(norm)
     if not is_test_name:
         return False
-    return _has_test_definitions(text) if text is not None else True
+    # Outside test directories, a test-prefixed Python module only counts when its
+    # source actually defines tests; path-only callers must not guess from test_*.py.
+    if text is None:
+        return False
+    return _has_test_definitions(text)
 
 
 def _clean_stem(path: str) -> str:

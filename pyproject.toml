@@ -7,7 +7,7 @@ name = "git-advisor"
 version = "1.0.0"
 description = "A fast, zero-GPU, causally calibrated repository impact advisor, smart test selector, and verified refactoring tool (CLI + MCP + local API)"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 keywords = ["git", "static-analysis", "mcp", "refactoring", "test-selection", "llm-agent", "world-model"]

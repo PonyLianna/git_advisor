@@ -295,6 +295,41 @@ class StructureOptimizationTests(unittest.TestCase):
         dead = detect_dead_code(callback_graph, callback_sources, callback_sources, min_lines=3)
         self.assertNotIn("on_event", {item["name"] for item in dead})
 
+    def test_benchmark_and_script_consumers_are_not_misplaced_sources(self):
+        repo4 = self.root / "repo_consumers"
+        repo4.mkdir()
+        _git(repo4, "init", "-b", "main")
+        _git(repo4, "config", "user.name", "Test")
+        _git(repo4, "config", "user.email", "test@example.com")
+        _commit(repo4, {
+            "src/__init__.py": "",
+            "src/backend/__init__.py": "",
+            "src/backend/alpha.py": "def alpha():\n    return 1\n",
+            "src/backend/beta.py": "def beta():\n    return 2\n",
+            "src/backend/gamma.py": "def gamma():\n    return 3\n",
+            "benchmarks/perf_gate.py": (
+                "from src.backend.alpha import alpha\n"
+                "from src.backend.beta import beta\n"
+                "from src.backend.gamma import gamma\n\n"
+                "def main():\n"
+                "    return alpha() + beta() + gamma()\n"
+            ),
+            "scripts/check.py": (
+                "from src.backend.alpha import alpha\n"
+                "from src.backend.beta import beta\n"
+                "from src.backend.gamma import gamma\n\n"
+                "def main():\n"
+                "    return alpha() + beta() + gamma()\n"
+            ),
+        }, "feat: consumers importing backend modules")
+        db4 = self.root / "consumers.sqlite"
+        write_index(db4, Repository(repo4), "main", None, None, ())
+        with closing(sqlite3.connect(db4)) as conn:
+            report = optimize_structure(Index(conn), scope=".", limit=30)
+        moved = [c["details"]["path"] for c in report["candidates"] if c["kind"] == "misplaced_file"]
+        self.assertFalse([p for p in moved if p.startswith(("benchmarks/", "scripts/"))], moved)
+        self.assertFalse([p for p in moved if p.startswith("src/backend/")], moved)
+
     def test_parent_to_child_subpackage_cycle_guard(self):
         repo3 = self.root / "repo_parent_child"
         repo3.mkdir()

@@ -140,6 +140,45 @@ class TargetedTestSelectionTests(unittest.TestCase):
             "tests/test_billing.py",
             "import unittest\nclass BillingTests(unittest.TestCase):\n    def test_tax(self):\n        pass\n",
         ))
+        self.assertFalse(is_runnable_test_file("git_advisor/advisor/test_selector.py"))
+        self.assertFalse(is_runnable_test_file("git_advisor/application/test_selector.py"))
+        self.assertFalse(is_runnable_test_file(
+            "src/pkg/test_selector.py",
+            "def select_tests(index):\n    return {}\n",
+        ))
+        self.assertFalse(is_runnable_test_file(
+            "git_advisor/application/test_selector.py",
+            "class TestSelectorService:\n    def select(self, touched):\n        return touched\n",
+        ))
+
+    def test_product_test_selector_module_is_not_a_test_candidate(self):
+        repo = self.root / "repo_product_test_name"
+        repo.mkdir()
+        _git(repo, "init", "-b", "main")
+        _git(repo, "config", "user.name", "Test")
+        _git(repo, "config", "user.email", "test@example.com")
+        _commit(repo, {
+            "src/app/__init__.py": "",
+            "src/app/test_selector.py": (
+                "def select_tests(amount):\n"
+                "    return amount + 1\n"
+            ),
+            "tests/test_selector.py": (
+                "import unittest\n"
+                "from app.test_selector import select_tests\n\n"
+                "class SelectorTests(unittest.TestCase):\n"
+                "    def test_select(self):\n"
+                "        self.assertEqual(select_tests(1), 2)\n"
+            ),
+        }, "feat: product module and real test share a test_-prefixed name")
+        db = self.root / "product_test_name.sqlite"
+        write_index(db, Repository(repo), "main", None, None, ())
+        with closing(sqlite3.connect(db)) as conn:
+            res = select_tests(Index(conn), touched_files=["src/app/test_selector.py"], scope=".", limit=5)
+        paths = [item["path"] for item in res["selected_tests"]]
+        self.assertIn("tests/test_selector.py", paths)
+        self.assertNotIn("src/app/test_selector.py", paths)
+        self.assertNotIn("src/app/test_selector.py", res["recommended_command"])
 
     def test_ranks_direct_and_transitive_tests_and_excludes_unrelated(self):
         with closing(sqlite3.connect(self.db)) as conn:
