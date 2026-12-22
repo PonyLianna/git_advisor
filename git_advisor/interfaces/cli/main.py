@@ -10,12 +10,6 @@ from types import SimpleNamespace
 
 import typer
 
-from git_advisor.application.advise import AdviseService
-from git_advisor.application.audit.service import AuditService
-from git_advisor.application.gate import GateService
-from git_advisor.application.indexing import IndexingService
-from git_advisor.application.test_selector import TestSelectorService
-from git_advisor.application.verifier import VerifyService
 from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
 PRODUCT_COMMANDS = {
@@ -55,6 +49,7 @@ def index_command(
     scip: Path | None = typer.Option(None, "--scip"),
     allow_scip_downgrade: bool = typer.Option(False, "--allow-scip-downgrade"),
 ) -> dict:
+    from git_advisor.application.indexing import IndexingService
     database = _database(ctx, "index", repo)
     if limit is not None and limit < 1:
         raise ValueError("expected a positive integer")
@@ -119,6 +114,7 @@ def census_command(
     ref: str = typer.Option("HEAD", "--ref"),
     write_config_: bool = typer.Option(False, "--write-config"),
 ) -> dict:
+    from git_advisor.application.indexing import IndexingService
     return IndexingService(lambda: _uow(Path("."))).census(repo, ref=ref, write_config=write_config_)
 
 
@@ -138,6 +134,7 @@ def advise_command(
     ollama_timeout: int = typer.Option(120, "--ollama-timeout"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
+    from git_advisor.application.advise import AdviseService
     database = _database(ctx, "advise")
     result = AdviseService(lambda: _uow(database)).advise(
         intent, revision=revision, scope=scope, top_k=top, horizon=horizon,
@@ -177,6 +174,7 @@ def mine_outcomes_command(
 
         result = cache_outcomes(database, scope, through, horizon=horizon)
     else:
+        from git_advisor.application.advise import AdviseService
         result = AdviseService(lambda: _uow(database)).mine_outcomes(scope=scope, through=through, horizon=horizon)
     if output is not None:
         return write_record(output, result) | {"schema": result["schema"], "summary": result["summary"]}
@@ -219,6 +217,7 @@ def optimize_structure_command(
     llm_context: bool = typer.Option(False, "--llm-context"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
+    from git_advisor.application.audit.service import AuditService
     database = _database(ctx, "optimize-structure")
     result = AuditService(lambda: _uow(database)).optimize(
         revision=revision, scope=scope, horizon=horizon, limit=limit, include_llm_context=llm_context,
@@ -256,6 +255,7 @@ def verify_refactor_command(
     output: Path | None = typer.Option(None, "--output"),
     strict_api: bool = typer.Option(False, "--strict-api"),
 ) -> dict:
+    from git_advisor.application.verifier import VerifyService
     database = _database(ctx, "verify-refactor")
     edit_list = None
     if edits is not None:
@@ -289,6 +289,7 @@ def select_tests_command(
     limit: int = typer.Option(5, "--limit"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
+    from git_advisor.application.test_selector import TestSelectorService
     database = _database(ctx, "select-tests")
     result = TestSelectorService(lambda: _uow(database)).select(
         touched_files=tuple(file or ()), touched_symbols=tuple(symbol or ()), candidate_id=candidate,
@@ -324,6 +325,7 @@ def agent_loop_command(
     record: bool = typer.Option(False, "--record"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
+    from git_advisor.application.verifier import VerifyService
     database = _database(ctx, "agent-loop")
     service = VerifyService(lambda: _uow(database, read_only=not record))
     result = service.agent_loop(
@@ -355,6 +357,7 @@ def gate_command(
     strict_api: bool = typer.Option(False, "--strict-api"),
     repo: Path | None = typer.Option(None, "--repo"),
 ) -> dict:
+    from git_advisor.application.gate import GateService
     database = _database(ctx, "gate")
     if risk not in (None, "low", "medium", "high"):
         raise ValueError("risk must be one of low, medium, high")
@@ -372,6 +375,7 @@ def report_command(
     limit: int = typer.Option(20, "--limit"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
+    from git_advisor.application.gate import GateService
     database = _database(ctx, "report")
     report = GateService(lambda: _uow(database)).graph_report(revision=revision, scope=scope, limit=limit)
     if output is not None:
