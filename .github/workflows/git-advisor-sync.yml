@@ -1,0 +1,68 @@
+name: Sync git-advisor index
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-advisor-index-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Incremental SQLite index sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256 object format)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          # Full history (not --depth=1): incremental sync must still see old_tip from cache.
+          if ! git fetch --no-tags --prune origin "${GITHUB_SHA}"; then
+            git fetch --no-tags --prune origin "${GITHUB_REF}"
+          fi
+          git checkout --force FETCH_HEAD
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install git-advisor
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[embeddings]"
+
+      - name: Restore previous index cache
+        uses: actions/cache@v4
+        with:
+          path: .git-advisor.sqlite
+          key: git-advisor-index-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            git-advisor-index-${{ github.ref_name }}-
+
+      - name: Sync index with new commits
+        run: |
+          python -m git_advisor --db .git-advisor.sqlite sync .
+
+      - name: Compute index checksum
+        run: |
+          sha256sum .git-advisor.sqlite > .git-advisor.sqlite.sha256
+          cat .git-advisor.sqlite.sha256
+
+      - name: Publish SQLite index artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: git-advisor-index-${{ github.sha }}
+          path: |
+            .git-advisor.sqlite
+            .git-advisor.sqlite.sha256
+          if-no-files-found: error
+          retention-days: 30

@@ -180,6 +180,26 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         self.assertEqual(out["attempts_used"], 1)
         self.assertIn("verification_id", out["final_verification"])
 
+
+    def test_mcp_explore_composite_code_navigation(self):
+        server = McpServer(self.db, default_scope="src", read_only=True)
+        response = server.handle_message({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "git_advisor_explore", "arguments": {
+                "symbol": "summarize_invoices", "max_tokens": 2400,
+            }},
+        })
+        self.assertFalse(response["result"]["isError"], response["result"])
+        payload = response["result"]["structuredContent"]
+        self.assertEqual(payload["schema"], "explore-v1")
+        self.assertEqual(payload["targets"][0]["path"], "src/pkg/invoices.py")
+        self.assertTrue(payload["snippets"])
+        self.assertRegex(payload["snippets"][0]["text"], r"^\d+\t")
+        self.assertIn("def summarize_invoices", payload["snippets"][0]["text"])
+        self.assertLessEqual(payload["token_budget"]["tokens_est"], 2400)
+        self.assertIn("blast_radius", payload)
+        self.assertIn("minimal_tests", payload)
+
     def test_mcp_server_protocol_tools_framing_and_readonly_guard(self):
         # 1. Direct JSON-RPC framing test (both JSONL and Content-Length LSP framing)
         reqs = [
@@ -217,9 +237,9 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         self.assertEqual(
             tool_names,
             [
-                "git_advisor_list_indexes", "git_advisor_advise", "git_advisor_optimize_structure",
-                "git_advisor_select_tests", "git_advisor_gate", "git_advisor_verify_refactor",
-                "git_advisor_agent_loop",
+                "git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
+                "git_advisor_optimize_structure", "git_advisor_select_tests", "git_advisor_gate",
+                "git_advisor_verify_refactor", "git_advisor_agent_loop",
             ],
         )
         self.assertFalse(replies[2]["result"]["isError"])
@@ -298,7 +318,7 @@ class AgentLoopAndMcpTests(unittest.TestCase):
 
         # 3. Read-only mode exposes only read-only tools and blocks git_advisor_verify_refactor
         ro_server = McpServer(self.db, default_scope="src", read_only=True)
-        self.assertEqual(len(ro_server.tools()), 5)
+        self.assertEqual(len(ro_server.tools()), 6)
         blocked = ro_server.handle_message({
             "jsonrpc": "2.0", "id": 9, "method": "tools/call",
             "params": {"name": "git_advisor_verify_refactor", "arguments": {"candidate_id": "dead-1"}},

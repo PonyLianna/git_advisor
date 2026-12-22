@@ -11,12 +11,14 @@ from git_advisor.core.source import file_uri_path
 from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
 from git_advisor.core.snapshots import json_sha256
+from git_advisor.extractors.notebook import is_notebook_path, parse_notebook_tree
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.domain.normalization import repo_path
 from git_advisor.application.breaking import breaking_summary, detect_breaking_api
 from git_advisor.domain.envelope import build_envelope
 from git_advisor.application.freshness import read_sources
 from git_advisor.application.risk_model import structural_risk_axes
+from git_advisor.domain.notebook import is_notebook_noise_change, is_notebook_path
 
 
 SCHEMA = "gate-v1"
@@ -24,6 +26,7 @@ DEFAULT_BLAST_RADIUS_THRESHOLD = 10
 _IGNORED_SCAN_DIRS = frozenset({
     ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
     ".benchmark_cache", ".pilot", ".pytest_cache", ".mypy_cache", "dist", "build",
+    ".ipynb_checkpoints",
 }) | FIXTURE_DIRS
 
 
@@ -81,13 +84,13 @@ def _tracked_python_files(repo: Repository, scope_norm: str, changed: list[str],
             if not item:
                 continue
             rel = decode(item).replace("\\", "/").strip("/")
-            if rel.endswith(".py") and _in_scope(rel, scope_norm):
+            if rel.casefold().endswith((".py", ".ipynb")) and _in_scope(rel, scope_norm):
                 tracked.add(rel)
     except (OSError, ValueError):
         pass
     changed_set = set(changed)
     for rel in changed:
-        if rel.endswith(".py") and _in_scope(rel, scope_norm):
+        if rel.casefold().endswith((".py", ".ipynb")) and _in_scope(rel, scope_norm):
             tracked.add(rel)
     result: list[str] = []
     for rel in sorted(tracked):
@@ -126,18 +129,30 @@ def _extract_current_python_graph(repo: Repository, worktree: Path, scope: str, 
     for rel in candidates:
         try:
             text = _read_candidate_text(repo, worktree, rel, use_staged=use_staged)
-            if text is None:
-                continue
-            tree = ast.parse(text)
         except (OSError, UnicodeDecodeError) as exc:
             if not changed_set or rel in changed_set:
                 syntax_errors.append({"path": rel, "line": 1, "message": str(exc)})
             continue
-        except SyntaxError as exc:
-            if not changed_set or rel in changed_set:
-                syntax_errors.append({"path": rel, "line": exc.lineno or 1, "message": exc.msg})
+        if text is None:
             continue
         key = f"file:{rel}"
+        if is_notebook_path(rel):
+            tree = parse_notebook_tree(text)
+            if tree is None:
+                files[rel] = key
+                graph.add_node(key, "file", Path(rel).name, rel, 1)
+                continue
+            if isinstance(tree, SyntaxError):
+                if not changed_set or rel in changed_set:
+                    syntax_errors.append({"path": rel, "line": tree.lineno or 1, "message": tree.msg})
+                continue
+        else:
+            try:
+                tree = ast.parse(text)
+            except SyntaxError as exc:
+                if not changed_set or rel in changed_set:
+                    syntax_errors.append({"path": rel, "line": exc.lineno or 1, "message": exc.msg})
+                continue
         files[rel] = key
         graph.add_node(key, "file", Path(rel).name, rel, 1)
         syntax[rel] = tree
@@ -185,6 +200,24 @@ def gate(index: Index, *, staged: bool = False, files: tuple[str, ...] | list[st
     changed = _changed_files(repo, staged=staged, files=files)
     if scope_norm != ".":
         changed = [path for path in changed if path == scope_norm or path.startswith(scope_norm + "/")]
+
+    # Notebook output-only reruns (execution_count/outputs changed, code+markdown identical)
+    # are not semantic changes and must not inflate structural risk.
+    notebook_changed = [path for path in changed if is_notebook_path(path)]
+    if notebook_changed:
+        before_notes = read_sources(index, base["sha"], notebook_changed)
+        noisy: set[str] = set()
+        for path in notebook_changed:
+            if path not in before_notes:
+                continue
+            try:
+                after_text = _read_candidate_text(repo, root, path, use_staged=bool(staged and worktree is None))
+            except (OSError, UnicodeDecodeError):
+                continue
+            if after_text is not None and is_notebook_noise_change(before_notes[path], after_text):
+                noisy.add(path)
+        if noisy:
+            changed = [path for path in changed if path not in noisy]
 
     excludes = tuple(index.settings().get("excludes", ()))
     use_staged = bool(staged and worktree is None)

@@ -159,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=None, help="optional real repo to include in measurements")
     parser.add_argument("--output", type=Path, default=None, help="optional JSON output path")
+    parser.add_argument("--seal", action="store_true", help="write an immutable sealed single-run record")
     args = parser.parse_args(argv)
     report = run_perf_gate(args.repo, run_gate=True)
     text = json.dumps(report, indent=2, ensure_ascii=False)
@@ -166,6 +167,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text + "\n", encoding="utf-8")
+    if args.seal:
+        from benchmarks.sealed_runner import seal_single_run
+
+        sealed = seal_single_run(
+            "perf_gate", report, question="Performance and token-budget gate snapshot",
+            inputs={"repo": str(args.repo) if args.repo is not None else None},
+        )
+        print(f"Sealed record: {sealed}")
     return 0 if report["passed"] else 1
 
 

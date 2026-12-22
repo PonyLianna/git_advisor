@@ -1,8 +1,9 @@
 """Reproducible Live Stdio MCP End-to-End Benchmark for git-advisor.
 
 Spawns the real `python -m git_advisor mcp-serve` server over stdio JSON-RPC 2.0 and exercises
-all 7 MCP tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_select_tests`,
-`git_advisor_optimize_structure`, `git_advisor_gate`, `git_advisor_verify_refactor`, `git_advisor_agent_loop`) plus JSONL and
+all 8 MCP tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_explore`,
+`git_advisor_select_tests`, `git_advisor_optimize_structure`, `git_advisor_gate`,
+`git_advisor_verify_refactor`, `git_advisor_agent_loop`) plus JSONL and
 Content-Length framing and `--read-only` isolation.
 
 Works completely offline by default (building a deterministic multi-commit Python Git repo
@@ -282,6 +283,25 @@ def run_benchmark(include_oss: bool = False) -> dict:
                 red = round(100.0 * (1.0 - tok / max(1, full_tok)), 1)
                 record("git_advisor_advise", cid, hit and tok > 0, ms, f"top3={top5[:3]}, tokens={tok} (-{red}%)")
 
+            # git_advisor_explore — composite single-call code navigation (code-nav task)
+            nav_cases = (
+                ("code_nav_explore_symbol", {"symbol": "is_valid_token", "max_tokens": 2200},
+                 "src/auth/tokens.py"),
+                ("code_nav_explore_natural", {"query": "validate auth token session", "max_tokens": 2200},
+                 "src/auth/tokens.py"),
+            )
+            for cid, nav_args, expected_path in nav_cases:
+                res, ms = client.call_tool("git_advisor_explore", {"database": db_str, **nav_args})
+                targets = [item.get("path") for item in res.get("targets", [])]
+                snippets = res.get("snippets", [])
+                budget = res.get("token_budget", {})
+                ok = (expected_path in targets and bool(snippets)
+                      and budget.get("tokens_est", 999999) <= nav_args["max_tokens"]
+                      and "blast_radius" in res and "minimal_tests" in res)
+                record("git_advisor_explore", cid, ok, ms,
+                       f"targets={targets[:2]}, tokens={budget.get('tokens_est')}, "
+                       f"callers={len(res.get('callers', []))}")
+
             # git_advisor_select_tests
             for cid, changed, expected_test in (
                 ("select_auth", ["src/auth/tokens.py"], "tests/test_auth.py"),
@@ -348,7 +368,8 @@ def run_benchmark(include_oss: bool = False) -> dict:
             tools_resp = ro_client.request("tools/list", {})
             ms = (time.perf_counter() - t0) * 1000.0
             names = {t["name"] for t in tools_resp.get("result", {}).get("tools", [])}
-            ro_ok = "git_advisor_advise" in names and "git_advisor_verify_refactor" not in names and "git_advisor_agent_loop" not in names
+            ro_ok = ("git_advisor_advise" in names and "git_advisor_explore" in names
+                     and "git_advisor_verify_refactor" not in names and "git_advisor_agent_loop" not in names)
             record("protocol", "content_length_and_readonly", ro_ok, ms, f"tools={sorted(names)}")
         finally:
             ro_client.close()
@@ -396,12 +417,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Reproducible live stdio MCP benchmark for git-advisor.")
     parser.add_argument("--oss", action="store_true", help="Also clone & benchmark public OSS repo (pallets/click).")
     parser.add_argument("--output", type=Path, default=None, help="Optional JSON output path.")
+    parser.add_argument("--seal", action="store_true", help="Write an immutable sealed single-run record")
     args = parser.parse_args(argv)
     summary = run_benchmark(include_oss=args.oss)
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print(f"Saved results to {args.output}")
+    if args.seal:
+        from benchmarks.sealed_runner import seal_single_run
+
+        sealed = seal_single_run(
+            "mcp_benchmark", summary, question="Live stdio MCP end-to-end benchmark",
+            inputs={"oss": bool(args.oss)},
+        )
+        print(f"Sealed record: {sealed}")
     return 0 if summary["passed"] == summary["total"] else 1
 
 

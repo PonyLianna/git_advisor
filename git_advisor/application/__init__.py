@@ -9,6 +9,11 @@ import types
 _EXPORTS = {
     "ADVISORY_SCHEMA": ("git_advisor.application.advise", "SCHEMA"),
     "advise": ("git_advisor.application.advise", "advise"),
+    "EXPLORE_SCHEMA": ("git_advisor.application.explore", "SCHEMA"),
+    "explore": ("git_advisor.application.explore", "explore"),
+    "FEDERATION_SCHEMA": ("git_advisor.application.federation", "SCHEMA"),
+    "cross_repo_impact": ("git_advisor.application.federation", "cross_repo_impact"),
+    "resolve_databases": ("git_advisor.application.federation", "resolve_databases"),
     "AGENT_LOOP_SCHEMA": ("git_advisor.application.agent_loop", "SCHEMA"),
     "build_edit_prompt_context": ("git_advisor.application.agent_loop", "build_edit_prompt_context"),
     "ollama_edit_proposer": ("git_advisor.application.agent_loop", "ollama_edit_proposer"),

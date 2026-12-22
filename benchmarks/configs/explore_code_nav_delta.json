@@ -1,0 +1,12 @@
+{
+  "schema": "sealed-delta-v1",
+  "question": "Does one git_advisor_explore call find _scip_guard faster, with fewer tokens, than shell git grep + per-file Read?",
+  "slug": "explore-code-nav",
+  "baseline": "shell_grep_read",
+  "override": "git_advisor_explore",
+  "gates": {
+    "max_p50_regression_pct": 50,
+    "min_token_reduction_pct": 40,
+    "min_hit_at_5": 1.0
+  }
+}

@@ -4,13 +4,15 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sqlite3
 
 from git_advisor.core.census import is_excluded, load_config
 from git_advisor.core.documents import SCHEMA as DOCUMENT_SCHEMA, capture
 from git_advisor.extractors.base import Extractor, file_lineages
 from git_advisor.extractors.native_cpp import language as native_language
-from git_advisor.core.git import Repository, supports_syntax
+from git_advisor.domain.notebook import MAX_NOTEBOOK_BYTES, is_notebook_noise_change, is_notebook_path
+from git_advisor.core.git import Repository, decode, supports_syntax
 from git_advisor.core.graph import Graph, embed
 from git_advisor.extractors.scip_overlay import apply_scip_overlay, parse_scip
 from git_advisor.core.snapshots import load_graph
@@ -52,7 +54,137 @@ CREATE TABLE IF NOT EXISTS git_advisor_issues (
     imported_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_git_advisor_issues_created ON git_advisor_issues(created_at);
+CREATE TABLE IF NOT EXISTS git_advisor_cross_imports (
+    sha TEXT NOT NULL,
+    path TEXT NOT NULL,
+    module TEXT NOT NULL,
+    imported TEXT NOT NULL DEFAULT '',
+    line INTEGER NOT NULL,
+    PRIMARY KEY (sha, path, module, imported, line)
+);
 """
+
+
+_PACKAGE_NOISE_ROOTS = frozenset({
+    "tests", "test", "testing", "docs", "doc", "benchmarks", "scripts", "fixtures",
+    "__pycache__", "node_modules", "vendor", "dist", "build", "examples", "example",
+})
+
+
+def normalize_package_name(value: str) -> str:
+    """Normalize a project/package/module name to its importable Python-ish spelling."""
+    return re.sub(r"[^a-z0-9_]+", "_", str(value).strip().lower().replace("-", "_").replace(".", "_")).strip("_")
+
+
+def _discover_packages(repo: Repository, tip: str, prefixes: tuple[str, ...]) -> list[str]:
+    """Collect package names visible without checking out the repository."""
+    names: set[str] = set()
+
+    def _show(rel: str) -> str | None:
+        try:
+            return decode(repo.run("show", f"{tip}:{rel}"))
+        except (OSError, ValueError):
+            return None
+
+    pyproject = _show("pyproject.toml")
+    if pyproject:
+        data: dict = {}
+        try:
+            import tomllib
+            data = tomllib.loads(pyproject)
+        except Exception:
+            match = re.search(r'(?m)^\s*name\s*=\s*["\']([^"\']+)["\']', pyproject)
+            if match:
+                data = {"project": {"name": match.group(1)}}
+        project = data.get("project") if isinstance(data, dict) else None
+        if isinstance(project, dict) and project.get("name"):
+            names.add(normalize_package_name(str(project["name"])))
+        poetry = ((data.get("tool") or {}).get("poetry") if isinstance(data, dict) else None)
+        if isinstance(poetry, dict) and poetry.get("name"):
+            names.add(normalize_package_name(str(poetry["name"])))
+
+    package_json = _show("package.json")
+    if package_json:
+        try:
+            payload = json.loads(package_json)
+        except json.JSONDecodeError:
+            payload = {}
+        raw = payload.get("name") if isinstance(payload, dict) else None
+        if raw:
+            names.add(normalize_package_name(str(raw).rsplit("/", 1)[-1]))
+
+    try:
+        entries = repo.files(tip, prefixes)
+    except (OSError, ValueError):
+        entries = {}
+    for path in entries:
+        if not path.casefold().endswith((".py", ".pyi", ".ipynb", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".cs", ".rb", ".php")):
+            continue
+        parts = path.replace("\\", "/").split("/")
+        if len(parts) < 2:
+            continue
+        root = parts[1] if parts[0] in {"src", "lib"} and len(parts) > 2 else parts[0]
+        if root and not root.startswith(".") and root.casefold() not in _PACKAGE_NOISE_ROOTS:
+            normalized = normalize_package_name(root)
+            if normalized:
+                names.add(normalized)
+    return sorted(name for name in names if name)
+
+
+def _notebook_change_is_noise(repo: Repository, parent_sha: str, change, paths: dict) -> bool:
+    """Filter .ipynb modifications that only touch outputs/metadata/execution_count."""
+    if not change.status.startswith("M") or not is_notebook_path(change.path):
+        return False
+    entry = paths.get(change.path)
+    if entry is None or entry.kind != "file":
+        return False
+    try:
+        current_size = repo.blob_sizes([entry.oid]).get(entry.oid, MAX_NOTEBOOK_BYTES + 1)
+        if current_size > MAX_NOTEBOOK_BYTES:
+            return False
+        raw_parent_size = decode(repo.run("cat-file", "-s", f"{parent_sha}:{change.path}")).strip()
+        if int(raw_parent_size) > MAX_NOTEBOOK_BYTES:
+            return False
+        after = repo.blobs([entry.oid])[entry.oid]
+        before = repo.run("show", f"{parent_sha}:{change.path}")
+    except (OSError, ValueError, KeyError):
+        return False
+    return is_notebook_noise_change(before, after)
+
+
+def _extract_ast_imports(tree) -> list[tuple[str, str, int]]:
+    """Return `(module, imported_symbol_or_empty, line)` for external imports in a Python AST."""
+    import ast as _ast
+
+    found: list[tuple[str, str, int]] = []
+    if tree is None or isinstance(tree, SyntaxError):
+        return found
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Import):
+            for alias in node.names:
+                found.append((alias.name, "", getattr(node, "lineno", 1)))
+        elif isinstance(node, _ast.ImportFrom):
+            if getattr(node, "level", 0):
+                continue
+            module = node.module or ""
+            if not module:
+                continue
+            for alias in node.names:
+                found.append((module, "" if alias.name == "*" else alias.name, getattr(node, "lineno", 1)))
+    return sorted(set(found))
+
+
+def _tip_imports(extractor: Extractor, paths: dict) -> list[tuple[str, str, str, int]]:
+    """Extract import facts from the tip's already-parsed Python ASTs (zero extra repo reads)."""
+    rows: list[tuple[str, str, str, int]] = []
+    for path, entry in sorted(paths.items()):
+        if entry.kind != "file" or not path.casefold().endswith((".py", ".pyi", ".ipynb")):
+            continue
+        tree = extractor.python.get(entry.oid)
+        for module, imported, line in _extract_ast_imports(tree):
+            rows.append((path, module, imported, line))
+    return sorted(set(rows))
+
 
 
 def encode(record) -> str:
@@ -105,6 +237,7 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
         "source_key": source_key or repo.git_dir, "source_name": source_name or str(repo.path),
         "paths": prefixes, "extractor": extractor.version,
         "excludes": list(merged_excludes), "scip_covered_files": scip_covered,
+        "packages": _discover_packages(repo, tip, prefixes),
     }
     if scip_digest is not None:
         settings_dict["scip_sha256"] = scip_digest
@@ -132,6 +265,8 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
                     "SELECT lineages FROM git_advisor_snapshots WHERE sha = ?", (indexed[-1],)
                 ).fetchone()[0])
             tip_files = None
+            tip_imports: list[tuple[str, str, str, int]] = []
+            tip_imports_written = False
             for position in range(reuse, len(shas)):
                 sha = shas[position]
                 commit = repo.commit(sha)
@@ -141,7 +276,7 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
                         repo.resolve(commit.parents[0])
                     except ValueError:
                         parent_available = False
-                changes = repo.changes(commit, parent_available)
+                raw_changes = repo.changes(commit, parent_available)
                 record = asdict(commit) | {"position": position, "boundary": position == 0,
                                           "parent_available": parent_available}
                 paths = repo.files(sha, prefixes)
@@ -150,8 +285,17 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
                              if not is_excluded(path, merged_excludes)}
                 if sha == tip:
                     tip_files = paths
+                changes = raw_changes
+                if parent_available and commit.parents:
+                    changes = [
+                        change for change in raw_changes
+                        if not _notebook_change_is_noise(repo, commit.parents[0], change, paths)
+                    ]
                 lineages = file_lineages(paths, previous, changes, sha)
                 graph = extractor.build(paths, lineages)
+                if sha == tip:
+                    tip_imports = _tip_imports(extractor, paths)
+                    tip_imports_written = True
                 if sha == tip and scip_documents is not None:
                     apply_scip_overlay(graph, scip_documents)
                 connection.execute("INSERT INTO git_advisor_snapshots VALUES (?, ?, ?, ?, ?, ?, ?)", (
@@ -159,6 +303,12 @@ def write_index(database: Path, repo: Repository, ref: str, start: str | None,
                     encode(graph.as_record()), encode(lineages), encode(embed(graph)),
                 ))
                 previous = lineages
+            if tip_imports_written:
+                connection.execute("DELETE FROM git_advisor_cross_imports WHERE sha = ?", (tip,))
+                connection.executemany(
+                    "INSERT OR IGNORE INTO git_advisor_cross_imports (sha, path, module, imported, line) VALUES (?, ?, ?, ?, ?)",
+                    [(tip, path, module, imported, line) for path, module, imported, line in tip_imports],
+                )
             documents = capture(connection, repo, tip, tip_files if not prefixes else None)
 
     try:
@@ -217,6 +367,19 @@ class Index:
     def graph(self, row: sqlite3.Row, scope: str | None = None, hops: int = 0) -> Graph:
         return load_graph(self.connection, row["graph"], scope, hops, self._compact_cache)
 
+    def cross_imports(self, sha: str) -> list[dict]:
+        """Return import facts captured at index time for a snapshot (additive table; empty on old indexes)."""
+        try:
+            rows = self.connection.execute(
+                "SELECT path, module, imported, line FROM git_advisor_cross_imports "
+                "WHERE sha = ? ORDER BY path, line, module, imported",
+                (sha,),
+            ).fetchall()
+        except sqlite3.Error:
+            return []
+        return [{"path": row["path"], "module": row["module"], "imported": row["imported"],
+                 "line": int(row["line"])} for row in rows]
+
     def inventory(self, revision: str | None) -> dict:
         row = self.find(revision)
         graph = self.graph(row)
@@ -234,7 +397,7 @@ class Index:
         return {
             "revision": row["sha"],
             "files": dict(Counter(Path(path).suffix for path in files)),
-            "parseable_files": sum(supports_syntax(path) and path not in syntax_errors for path in files),
+            "parseable_files": sum((supports_syntax(path) or is_notebook_path(path)) and path not in syntax_errors for path in files),
             "native_adapter": {"enabled_when_indexed": "+native-v" in extractor,
                                "eligible_files": dict(Counter(dialect for path in files if (dialect := native_language(path)))),
                                "partial_files": sum(item["kind"] == "native_partial_parse" for item in graph.diagnostics)},

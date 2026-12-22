@@ -38,6 +38,22 @@ class ServiceContractTests(unittest.TestCase):
         self.assertEqual(kwargs["scope"], "src")
         self.assertEqual(kwargs["top_k"], 3)
 
+    def test_explore_service_injects_uow_index_and_forwards_query(self):
+        from git_advisor.application.explore import ExploreService
+
+        marker = {"schema": "explore-v1"}
+        with patch("git_advisor.application.explore.explore", return_value=marker) as engine:
+            result = ExploreService(self.factory).explore(
+                symbol="helper", max_tokens=1200, databases=("other.sqlite",), workspace="ws.json",
+            )
+        self.assertIs(result, marker)
+        args, kwargs = engine.call_args
+        self.assertIs(args[0], self.index)
+        self.assertEqual(kwargs["symbol"], "helper")
+        self.assertEqual(kwargs["max_tokens"], 1200)
+        self.assertEqual(kwargs["databases"], ("other.sqlite",))
+        self.assertEqual(kwargs["workspace"], "ws.json")
+
     def test_gate_and_test_selector_services(self):
         with patch("git_advisor.application.gate.gate", return_value={"verdict": "PASS"}) as engine:
             result = GateService(self.factory).gate(staged=True, files=("a.py",), threshold=4)

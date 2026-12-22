@@ -10,6 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, Sequence, runtime_checkable
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from git_advisor.domain.entities import GraphEdge, GraphNode
 
 
@@ -94,3 +96,18 @@ class UnitOfWork(Protocol):
 
     @property
     def index(self) -> IndexView: ...
+
+class ExploreQuery(BaseModel):
+    """Validated read-only request contract for the composite `git_advisor_explore` use case."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    query: str = ""
+    symbol: str | None = None
+    file: str | None = None
+    revision: str | None = None
+    scope: str = "."
+    max_tokens: int = Field(default=2400, ge=200, le=18000)
+    databases: tuple[str, ...] = ()
+    workspace: str | None = None
+

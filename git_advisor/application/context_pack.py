@@ -2,6 +2,7 @@
 
 import json
 from math import ceil
+from pathlib import Path
 
 from git_advisor.core.snapshots import canonical_bytes
 
@@ -18,7 +19,7 @@ def estimate_tokens(text: str | bytes) -> int:
     return max(1, ceil(len(text) / 4.0))
 
 
-def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 3,
+def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 2,
                      freshness: dict | None = None) -> dict:
     """Distill a full `advisory-packet-v1` into a compact, zero-noise LLM tool payload."""
     files = []
@@ -49,7 +50,7 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
             "sha": p["sha"][:8],
             "file": p["file"],
             "reasons": p["reasons"],
-            "subject": p["subject"][:90],
+            "subject": p["subject"][:56],
         }
         for p in risk_block.get("precedents", [])[:max_precedents]
     ]
@@ -89,6 +90,14 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
         compact["freshness"] = {key: value for key, value in freshness.items() if key != "status" and value}
     if packet.get("snippets"):
         compact["snippets"] = packet["snippets"]
+    cross = packet.get("cross_repo") or {}
+    if cross.get("repos"):
+        compact["cross_repo"] = [
+            {"source": repo.get("source_name") or Path(str(repo.get("database", ""))).name,
+             "files": repo.get("affected_files", [])[:4],
+             "symbols": repo.get("affected_symbols", [])[:4]}
+            for repo in cross["repos"][:4]
+        ]
     issue_items = packet.get("issues", {}).get("items", [])
     if issue_items:
         compact["issues"] = [

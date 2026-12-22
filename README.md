@@ -4,8 +4,8 @@
 
 [![Version](https://img.shields.io/badge/version-1.1.0-52dbc8?style=flat-square)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3b82f6?style=flat-square)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/tests-159%20passing-45c98a?style=flat-square)](benchmarks/README.md)
-[![MCP](https://img.shields.io/badge/MCP-7%20typed%20tools-a78bfa?style=flat-square)](docs/guides/02-mcp-setup.md)
+[![Tests](https://img.shields.io/badge/tests-181%20passing-45c98a?style=flat-square)](benchmarks/README.md)
+[![MCP](https://img.shields.io/badge/MCP-8%20typed%20tools-a78bfa?style=flat-square)](docs/guides/02-mcp-setup.md)
 [![GPU](https://img.shields.io/badge/GPU-not%20required-64748b?style=flat-square)](#60-second-quickstart)
 [![License](https://img.shields.io/badge/license-MITNC--1.0-94a3b8?style=flat-square)](LICENSE)
 
@@ -39,6 +39,9 @@ git-advisor --db repo.sqlite issues-fetch owner/repo --state all --max-pages 10
 # 3. Forecast affected files & regression risk before editing (~330-token LLM context)
 git-advisor --db repo.sqlite advise "fix token refresh expiry on login" --llm-context
 
+# 3b. Single-call code navigation: numbered definition, callers/callees, blast radius, test hints
+git-advisor --db repo.sqlite explore _scip_guard
+
 # 4. Audit structural clones, dead code, misplaced files, and import cycles
 git-advisor --db repo.sqlite optimize-structure --llm-context
 
@@ -46,6 +49,9 @@ git-advisor --db repo.sqlite optimize-structure --llm-context
 git-advisor --db repo.sqlite select-tests --file src/auth/session.py
 git-advisor --db repo.sqlite gate --staged
 git-advisor --db repo.sqlite view
+
+# 6. Incrementally sync an index with new commits (idempotent fast path)
+git-advisor --db repo.sqlite sync .
 ```
 
 ---
@@ -57,26 +63,29 @@ flowchart LR
     Git["Git Repository\n(history, diffs, staging)"] --> Census["Census & Extractors\n(Python AST · TS · C/C++ · 21-lang Tree-sitter · SCIP)"]
     Issues["GitHub Issues / PRs\n(optional, causal cutoff)"] --> DB
     Census --> DB["Local SQLite Index\n(no working-tree changes)"]
+    DB --> Explore["explore\n(1-call code-nav + cross-repo)"]
     DB --> Advise["advise\n(impact + blast radius)"]
     DB --> Tests["select-tests\n(~89% fewer tests)"]
     DB --> Audit["optimize-structure\n(clones · dead code · cycles)"]
     DB --> Gate["gate\n(PASS / WARN / BLOCK)"]
     DB --> Verify["verify-refactor\n(isolated git archive)"]
     Verify --> Loop["agent-loop\n(Propose → Verify → Refine)"]
-    Advise & Tests & Audit & Gate & Verify & Loop --> Out["AI Agents (MCP + hot-reload)\nDevelopers (CLI · 3D/2D Web UI)"]
+    Advise & Explore & Tests & Audit & Gate & Verify & Loop --> Out["AI Agents (MCP + hot-reload)\nDevelopers (CLI · 3D/2D Web UI)"]
 ```
 
 ### Core Capabilities
 
 1. **Impact & Risk Forecasting (`advise`)** — Given a natural-language task, predicts which files will change, estimates a calibrated conformal blast-radius interval, surfaces hub-guarded historical risk precedents, and links causally eligible issue/PR context in ~330 tokens.
-2. **Structure Optimization (`optimize-structure`)** — Detects cross-file and within-file AST-body code clones (clustered to prevent clique noise, flagging stack-sensitive APIs like `warnings.warn`), decorator-aware dead functions, directional TF-IDF misplaced modules (excluding `benchmarks/` and `scripts/`), and hard import cycles vs. lazy runtime back-edges.
+2. **Structure Optimization (`optimize-structure`)** — Detects cross-file and within-file AST-body code clones (clustered to prevent clique noise, flagging stack-sensitive APIs like `warnings.warn`), decorator-aware dead functions, directional TF-IDF misplaced modules (excluding `benchmarks/`, `scripts/`, and notebooks), and hard import cycles vs. lazy runtime back-edges.
 3. **Targeted Test Selection (`select-tests`)** — Combines reverse static imports, historical test↔source co-change, path stems, and symbol tokens to pick minimal regression test files (~89% suite reduction), filtering out non-test product modules.
 4. **Isolated Sandbox Verification (`verify-refactor`)** — Exports the base commit via `git archive` into a clean temporary directory, applies proposed edits, runs targeted tests + live dependency graph extraction, and certifies `CERTIFIED_SAFE` or rejects (`REJECTED_TESTS_FAILED`, `REJECTED_NEW_CYCLE`, `REJECTED_BREAKING_API`, `REJECTED_SYNTAX_ERROR`, `REJECTED_EDIT_ERROR`).
 5. **Bounded Agent Loop (`agent-loop`)** — Runs a `Propose → Verify → Refine` loop (deterministic or backed by local Ollama / pluggable LLM) that feeds test failure output back on rejection and emits edits **only** when `CERTIFIED_SAFE`.
 6. **Fast Pre-Commit Gate (`gate`)** — In well under a second (no tests), reviews staged/listed files and returns `PASS | WARN | BLOCK` with explicit reasons: new import cycles, public API breakage, blast radius, and incomplete structural walks (`unused_axes`).
-7. **Local Stdio MCP Server (`mcp-serve`)** — Exposes 7 typed tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching, `minimal | review | refactor | full` presets, and automatic **module hot-reload**) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
+7. **Single-Call Code Navigation (`explore`)** — One read-only call returns ranked definitions with verbatim numbered snippets, direct + 2-hop `callers`/`callees` labeled by edge source (AST / Tree-sitter / SCIP), local + cross-repo blast radius (with conformal CI when available), and top-3 minimal test hints. It is available in every MCP preset and the CLI.
+8. **Notebook-Native Analysis (`*.ipynb`)** — Jupyter code cells are parsed through Python AST with line-preserving sanitization of `%`/`!`/`%%bash` magics and top-level `await`; notebooks participate in `IMPORTS`/`CALLS`/`blast_radius`/cross-repo federation, `explore`/`advise` render clean (`# cell N`) snippets instead of raw JSON/base64, markdown cells feed document grounding, and `.ipynb_checkpoints/` is classified as generated.
+9. **Local Stdio MCP Server (`mcp-serve`)** — Exposes 8 typed tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching, cross-repo `databases`/`workspace`, `minimal | review | refactor | full` presets, and automatic **module hot-reload**) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
 
-**Layered architecture (v1.1.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `core/` (Git, graph, SQLite index, census, causal issues, 2D PCA embedding map) ← `extractors/` (Python AST, TypeScript, native C/C++, optional 21-language Tree-sitter, SCIP overlay) ← `application/` (consolidated business logic & services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite UoW) ← `interfaces/` (Typer CLI, typed MCP with hot-reload, auto-OpenAPI FastAPI) ← `viewer/` (zero-build ES-module Web UI with vendored Chart.js/Cytoscape and zero-CDN 3D Canvas renderer).
+**Layered architecture (v1.1.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `core/` (Git, graph, SQLite index, census, causal issues, 2D PCA embedding map) ← `extractors/` (Python AST, Jupyter notebooks, TypeScript, native C/C++, optional 21-language Tree-sitter, SCIP overlay) ← `application/` (consolidated business logic & services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite UoW) ← `interfaces/` (Typer CLI, typed MCP with hot-reload, auto-OpenAPI FastAPI) ← `viewer/` (zero-build ES-module Web UI with vendored Chart.js/Cytoscape and zero-CDN 3D Canvas renderer).
 
 ---
 
@@ -95,7 +104,7 @@ Add this once to your MCP client config (for example `~/.gemini/config/mcp_confi
 }
 ```
 
-Use `--read-only` to expose only the 5 read-only analysis tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_optimize_structure`, `git_advisor_select_tests`, `git_advisor_gate`) and disable sandboxed test execution (`git_advisor_verify_refactor`, `git_advisor_agent_loop`). Use `--preset minimal|review|refactor|full` to trade off prompt tokens against available tools.
+Use `--read-only` to expose only the 6 read-only analysis tools (`git_advisor_list_indexes`, `git_advisor_advise`, `git_advisor_explore`, `git_advisor_optimize_structure`, `git_advisor_select_tests`, `git_advisor_gate`) and disable sandboxed test execution (`git_advisor_verify_refactor`, `git_advisor_agent_loop`). Use `--preset minimal|review|refactor|full` to trade off prompt tokens against available tools.
 
 ### Client Setup by Platform
 
@@ -108,7 +117,41 @@ Use the viewer tab **Corpus & Setup → MCP setup** or `git-advisor install --ta
 | **Cursor** | `~/.cursor/mcp.json` | `git-advisor install --target cursor --preset review` |
 | **Hermes** | `~/.hermes/config.yaml` | `git-advisor install --target hermes --preset review` |
 
-`review` (5 tools, default for `git-advisor install`) is the recommended preset for everyday use. Every client accepts `--preset minimal|review|refactor|full` and `--read-only`. The viewer's **MCP setup** panel generates and copies the exact config snippet without modifying local files.
+`review` (6 tools, default for `git-advisor install`) is the recommended preset for everyday use. Every client accepts `--preset minimal|review|refactor|full` and `--read-only`. The viewer's **MCP setup** panel generates and copies the exact config snippet without modifying local files.
+
+### Composite Navigation, Cross-Repo Federation, and Index Sync
+
+`git_advisor_explore` (CLI: `git-advisor explore`) closes the code-nav gap in one call. It accepts a natural-language `query`, an exact `symbol`, or `file:symbol`, stays strictly within `max_tokens` (default compact `2400`), and returns `targets`, numbered `snippets`, `callers`, `callees`, `blast_radius` (files/subsystems/conformal CI), `minimal_tests`, and a freshness report. Example:
+
+```json
+{"name": "git_advisor_explore", "arguments": {"symbol": "git_advisor/core/index.py:_scip_guard", "max_tokens": 2400}}
+```
+
+**Zero-checkout cross-repo graph (SQLite federation):** pass `databases: ["../repo_app.sqlite"]` or `workspace: "git-advisor-workspace.json"` to `explore` or `advise` to resolve imports in sibling indexes against the changed package exports without checking out the other repository. `git_advisor_list_indexes` reports each index's `packages` and top-level `exports`. Workspace config formats:
+
+```json
+{"databases": ["repo_lib.sqlite", "repo_app.sqlite"]}
+```
+
+A directory containing `*.sqlite` is also accepted as a workspace.
+
+**Incremental sync:** `git-advisor sync --db repo.sqlite .` indexes only new commits from the indexed tip, is a sub-100 ms no-op with an unchanged `db_sha256` when already current, and optionally accepts `--scip` and `--cache-outcomes`. The ready-to-use GitHub Actions template is `.github/workflows/git-advisor-sync.yml` (caches the previous index, runs `sync`, uploads the fresh `.sqlite` + `.sha256`).
+
+**Sealed A/B benchmarks:** `python benchmarks/sealed_runner.py` runs `benchmarks/configs/explore_code_nav_base.json` + `explore_code_nav_delta.json` and writes an immutable record to `benchmarks/sealed/<timestamp>_<slug>_<short_sha>.json` with git SHA/status, config/input SHA-256, paired latency/token/Hit@5 deltas, and gate verdict. See [benchmarks/configs/README.md](benchmarks/configs/README.md).
+
+### `git_advisor` vs Cloud Code Graphs (SpannerCG and similar)
+
+Positioning comparison, not a measured head-to-head benchmark:
+
+| Dimension | `git_advisor` | Cloud Code Graphs (SpannerCG & cloud code-graph services) |
+|---|---|---|
+| Runtime and storage | Zero-cloud local SQLite index; no Docker/Spanner/GPU | Managed cloud graph backend (Spanner-style) and cloud auth |
+| Language coverage | Python AST, TypeScript semantic graph, native C/C++, optional 21-language Tree-sitter, SCIP overlay | Cloud-ingested code graph; language coverage depends on managed pipeline |
+| History and risk | Causal Git history, co-change, `LogCQRHurdle + ACI` conformal blast radius | Static graph / navigation; typically no calibrated change-risk layer |
+| Agent navigation | One-call `explore`: snippets, 1–2 hop callers/callees, blast radius, test hints | Graph query API / IDE navigation |
+| Multi-repo | SQLite federation: zero-checkout cross-repo blast radius via `databases`/`workspace` | Graph backed by cloud storage; checkout optional but backend is cloud-hosted |
+| Verification | Isolated `git archive` `verify-refactor`, bounded `agent-loop`, fast deterministic `gate` | Static analysis / query results; verification is external |
+| CI freshness | `git-advisor sync` + GitHub Actions cache/artifact workflow | Managed sync pipeline / cloud indexing service |
 
 ---
 
@@ -139,6 +182,8 @@ xychart-beta
 
 The benchmark also surfaced a real product bug: `git_advisor_list_indexes` with no `root_dir` scanned the gateway `cwd` instead of the configured `--db` directory. It now defaults to `database.parent`, covered by `tests/test_agent_loop_and_mcp.py`.
 
+*Historical note:* this A/B predates `git_advisor_explore`; the sealed A/B above supersedes the `code-nav` row with a single-call MCP navigation result.
+
 </details>
 
 ---
@@ -167,7 +212,8 @@ Trained strictly on 6 Python repos (`pytest`, `flask`, `httpx`, `click`, `packag
 - **Zero-shot transfer beat `BM25` on 7 of 7 unseen repos** (`+7.6 pp` macro PASS@5) and captured **96.6% of full online in-repo retraining** (`50.4%` vs. `52.2%`) with zero target-repo tuning.
 - **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.0%–95.0%** coverage across all 7 repos (90% target), at **1.3–2.2 ms** query latency even on 72k-file `openjdk/jdk`.
 - **34-language scale check (`v1.1.0`; `n = 1,700`):** Across 34 flagship repos (including `torvalds/linux`, `JetBrains/kotlin`, `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`), `git_advisor` beat or tied `BM25` on **33 / 34 languages** (PASS@1 **19.4% → 30.7%**, PASS@5 **37.1% → 50.2%**, MRR `0.27 → 0.39`, `1.2–6.3 ms` CPU latency, **94.6%** mean coverage).
-- **v1.1.0 verification snapshot:** **159 tests OK** (`93.53 s`), `perf_gate.py` **passed=true** (`advise` p50 `205 ms`, `gate` internal p50 `135 ms`), live stdio MCP benchmark **13/13 passed** (`p50 141.8 ms`).
+- **Fresh verification snapshot (post-hardening):** **181 tests OK**; `perf_gate.py --repo .` **passed=true** (`repo advise` p50 `244.69 ms`, compact `323` tokens; `gate` internal p50 `148.72 ms`); live stdio MCP benchmark **15/15 passed** (`p50 155.6 ms`, including 2 `explore` code-nav cases at `85.3–185.2 ms`).
+- **Sealed A/B `explore` code-nav (PASS):** on this repository at index tip `c30caba1` with `_scip_guard`, shell `git grep` + per-file Read baseline was `200.4 ms / 11,559 tokens`; one `git_advisor_explore` call was `122.46 ms / 1,569 tokens` (`−38.89%` latency, `−86.43%` tokens, Hit@5 `1.0`, gates `max_p50_regression_pct=50` passed). Immutable record: `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab223e044c8f40da3021c346420e6a7b85dd0421f9ceda616b6fa430579`.
 
 <details>
 <summary>Per-repository results (7 unseen non-Python repos)</summary>
@@ -230,7 +276,7 @@ git-advisor --db repo.sqlite report --output GRAPH_REPORT.md
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full test suite (159 tests, zero external services required)
+# Run the full test suite (181 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

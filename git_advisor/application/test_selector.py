@@ -242,11 +242,11 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
                  intent: str = "", revision: str | None = None, scope: str = ".",
                  candidate_id: str | None = None, limit: int = 5,
                  min_score: float = 0.15, worktree: Path | None = None,
-                 sources: dict[str, str] | None = None) -> dict:
+                 sources: dict[str, str] | None = None, graph: Graph | None = None) -> dict:
     """Rank minimal regression test files covering `touched_files`, `touched_symbols`, or an `optimize-structure` candidate."""
     scope = repo_path(scope)
     base = index.find(revision)
-    graph = index.graph(base, scope)
+    graph = graph if graph is not None else index.graph(base, scope)
 
     target_files = [p.replace("\\", "/").strip("/") for p in touched_files if p]
     target_symbols = [s.strip() for s in touched_symbols if s]

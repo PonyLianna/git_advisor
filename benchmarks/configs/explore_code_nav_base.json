@@ -1,0 +1,13 @@
+{
+  "schema": "sealed-base-v1",
+  "question": "Compare single-call git_advisor_explore code-nav against shell git grep + per-file Read",
+  "scenario": "explore_code_nav",
+  "repo": ".",
+  "database": ".git-advisor.sqlite",
+  "symbol": "_scip_guard",
+  "runs": 5,
+  "max_tokens": 2400,
+  "baseline_strategy": "shell_grep_read",
+  "candidate_strategy": "git_advisor_explore",
+  "expected_path": "git_advisor/core/index.py"
+}

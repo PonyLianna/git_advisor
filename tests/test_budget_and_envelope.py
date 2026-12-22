@@ -223,8 +223,9 @@ class StageThreeIntegrationTests(unittest.TestCase):
     def test_mcp_presets_limit_tools_and_reject_hidden_tools(self):
         server = McpServer(self.db, default_scope="src", preset="minimal")
         names = [tool["name"] for tool in server.tools()]
-        self.assertTrue(2 <= len(names) <= 3)
+        self.assertTrue(3 <= len(names) <= 4)
         self.assertIn("git_advisor_advise", names)
+        self.assertIn("git_advisor_explore", names)
         self.assertNotIn("git_advisor_verify_refactor", names)
         listed = server.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
         self.assertEqual([tool["name"] for tool in listed["result"]["tools"]], names)
@@ -235,7 +236,7 @@ class StageThreeIntegrationTests(unittest.TestCase):
         self.assertTrue(blocked["result"]["isError"])
         self.assertIn("preset", blocked["result"]["content"][0]["text"])
         read_only = McpServer(self.db, read_only=True, preset="full")
-        self.assertEqual(len(read_only.tools()), 5)
+        self.assertEqual(len(read_only.tools()), 6)
 
     def test_central_index_cache_isolates_same_named_repos_and_uses_wal(self):
         cache_root = self.root / "cache"

@@ -59,17 +59,72 @@ args = ["-m", "git_advisor", "mcp-serve"]
 
 | Preset | Available tools |
 |---|---|
-| `minimal` | `list_indexes`, `advise`, `select_tests` |
+| `minimal` | `list_indexes`, `advise`, `explore`, `select_tests` |
 | `review` | `minimal` + `optimize_structure`, `gate` |
 | `refactor` | `review` + `verify_refactor`, `agent_loop` |
-| `full` | all 7 tools (default) |
+| `full` | all 8 tools (default) |
 
 `--read-only` disables tools that run tests or edits in the sandbox (`verify_refactor`,
-`agent_loop`), leaving read-only analysis tools.
+`agent_loop`), leaving 6 read-only analysis tools: `list_indexes`, `advise`, `explore`,
+`optimize_structure`, `select_tests`, and `gate`.
 
-The `review` preset (5 tools) is the default for `git-advisor install` and is recommended
-for daily work: it avoids paying tokens for all 7 schemas while keeping `advise`,
+The `review` preset (6 tools) is the default for `git-advisor install` and is recommended
+for daily work: it avoids paying tokens for all 8 schemas while keeping `advise`, `explore`,
 `select-tests`, `optimize-structure`, and `gate` (plus `list_indexes`).
+
+## Composite code navigation (`git_advisor_explore`)
+
+Start code-navigation tasks with one `git_advisor_explore` call instead of chaining
+`Read`/`Grep`/`advise` calls. It accepts `query` (natural language), `symbol`, or
+`file:symbol` and returns a compact payload strictly within `max_tokens` (default `2400`):
+
+- `targets` + verbatim `snippets` with exact line numbers and `source` (`working_tree` when
+  the index is fresh, otherwise `revision` + a `freshness` report);
+- `callers` and `callees` up to 2 hops with `relation`, original `method`, and
+  `source` category (`ast`, `treesitter`, or `scip`);
+- local `blast_radius` (dependent files, subsystems, conformal CI when available);
+- top-3 `minimal_tests` and a `recommended_test_command` hint without running tests.
+
+Example JSON-RPC arguments:
+
+```json
+{"database": "/path/to/repo.sqlite", "symbol": "git_advisor/core/index.py:_scip_guard", "max_tokens": 2400}
+```
+
+## Zero-checkout cross-repo federation
+
+`git_advisor_list_indexes` now includes each index's `packages` and top-level `exports`
+(discovered from `pyproject.toml`, `package.json`, and graph symbols at index time).
+Pass `databases` or `workspace` to `git_advisor_explore` or `git_advisor_advise` to resolve
+external imports in sibling SQLite indexes against changed symbols/modules without checking
+out the sibling repository:
+
+```json
+{"database": "repo_lib.sqlite", "symbol": "helper", "databases": ["repo_app.sqlite"]}
+```
+
+A workspace registry can be a JSON/YAML file (`git-advisor-workspace.json`) containing
+`{"databases": ["repo_lib.sqlite", "repo_app.sqlite"]}` or a directory of `*.sqlite` files.
+Cross-repo results appear under `cross_repo.repos[].affected_files` and `affected_symbols`.
+
+## Incremental index sync and sealed benchmarks
+
+Keep a committed/CI index fresh without truncating history:
+
+```bash
+# only new commits since tip_sha; no-op if already current (<100 ms fast path)
+git-advisor --db repo.sqlite sync .
+```
+
+The workflow template `.github/workflows/git-advisor-sync.yml` restores the previous index
+from GitHub Actions cache, runs `sync`, and uploads the refreshed `.sqlite` plus its
+`.sha256` as a build artifact. Optional flags: `--scip <file>`, `--cache-outcomes`.
+
+For reproducible A/B measurements use `benchmarks/sealed_runner.py` with
+`benchmarks/configs/explore_code_nav_base.json` and `explore_code_nav_delta.json`; records
+are written to `benchmarks/sealed/<timestamp>_<slug>_<short_sha>.json` and never overwritten.
+`benchmarks/perf_gate.py --seal` and `benchmarks/mcp_benchmark.py --seal` emit single-run
+sealed records through the same runner. See [benchmarks/configs/README.md](../../benchmarks/configs/README.md).
 
 Long-lived MCP sessions detect changed `git_advisor` source files before serving
 `tools/list` and `tools/call` and reload the affected modules in dependency order, so

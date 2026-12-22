@@ -16,7 +16,7 @@ PRODUCT_COMMANDS = {
     "index", "census", "advise", "mine-outcomes", "benchmark-outcomes", "optimize-structure",
     "verify-refactor", "select-tests", "agent-loop", "gate", "report", "graph", "diff",
     "embed", "trajectory", "history", "inventory", "install", "mcp-serve", "view",
-    "issues-import", "issues-fetch", "import-issues", "fetch-issues",
+    "issues-import", "issues-fetch", "import-issues", "fetch-issues", "explore", "sync",
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode="markdown")
@@ -57,6 +57,22 @@ def index_command(
         repo, ref=ref, start=start, limit=limit, paths=tuple(path or ()),
         excludes=tuple(exclude or ()), scip=scip, allow_scip_downgrade=allow_scip_downgrade,
         database=database,
+    )
+
+
+@app.command("sync")
+def sync_command(
+    ctx: typer.Context,
+    repo: str | None = typer.Argument(None),
+    ref: str = typer.Option("HEAD", "--ref"),
+    scip: Path | None = typer.Option(None, "--scip"),
+    cache_outcomes: bool = typer.Option(False, "--cache-outcomes"),
+) -> dict:
+    from git_advisor.application.indexing import IndexingService
+
+    database = _database(ctx, "sync", repo)
+    return IndexingService(lambda: _uow(database, read_only=False)).sync(
+        database, repo, ref=ref, scip=scip, cache_outcomes=cache_outcomes,
     )
 
 
@@ -132,6 +148,8 @@ def advise_command(
     ollama_model: str | None = typer.Option(None, "--ollama-model"),
     ollama_port: int = typer.Option(11434, "--ollama-port"),
     ollama_timeout: int = typer.Option(120, "--ollama-timeout"),
+    databases: list[str] | None = typer.Option(None, "--databases", help="sibling .sqlite indexes for cross-repo blast radius"),
+    workspace: str | None = typer.Option(None, "--workspace", help="git-advisor-workspace.json or index directory"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
     from git_advisor.application.advise import AdviseService
@@ -140,6 +158,7 @@ def advise_command(
         intent, revision=revision, scope=scope, top_k=top, horizon=horizon,
         anchors=tuple(anchor or ()), train_ranker=not no_train, include_llm_context=llm_context,
         ollama_model=ollama_model, ollama_port=ollama_port, ollama_timeout=ollama_timeout,
+        databases=tuple(databases or ()), workspace=workspace,
     )
     if llm_context and output is None:
         return result["llm_context"]
@@ -389,6 +408,26 @@ def report_command(
             "file": str(output.resolve()),
         }
     return report
+
+
+@app.command("explore")
+def explore_command(
+    ctx: typer.Context,
+    query: str = typer.Argument("", help="Natural-language query, symbol, or file:symbol"),
+    symbol: str | None = typer.Option(None, "--symbol"),
+    file: str | None = typer.Option(None, "--file"),
+    revision: str | None = typer.Option(None, "--revision"),
+    scope: str = typer.Option(".", "--scope"),
+    max_tokens: int = typer.Option(2400, "--max-tokens"),
+    databases: list[str] | None = typer.Option(None, "--databases", help="sibling .sqlite indexes for cross-repo blast radius"),
+    workspace: str | None = typer.Option(None, "--workspace", help="git-advisor-workspace.json or index directory"),
+    output: Path | None = typer.Option(None, "--output"),
+) -> dict:
+    return _query(ctx, SimpleNamespace(
+        command="explore", query=query, symbol=symbol, file=file, revision=revision,
+        scope=scope, max_tokens=max_tokens, databases=databases, workspace=workspace,
+        output=output, hops=0, db=None,
+    ))
 
 
 def _query(ctx: typer.Context, ns: SimpleNamespace) -> dict:

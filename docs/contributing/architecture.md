@@ -33,6 +33,11 @@ Python + Pydantic, with no disk, network, or SQL access.
   context pack, freshness, breaking API detection, plan comparison, agent loop, verifier,
   test selector, gate, and audit rules (`application/audit/`). Service facades receive a
   `UnitOfWork` factory; core advisory logic is dependency-injected and stays local-first.
+  `application/explore.py` provides the composite one-call navigation use case, and
+  `application/federation.py` resolves zero-checkout cross-repo impact across sibling
+  SQLite indexes. `domain/notebook.py` holds pure `.ipynb` parsing (magic/await sanitization,
+  virtual-line-to-cell mapping, markdown extraction, snippet rendering); the extractor
+  feeds notebook code into the same Python AST graph as `.py` files.
 - **`git_advisor/infrastructure/`** — the SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`).
 - **`git_advisor/interfaces/`** — the Typer CLI (`main.py` + `query.py` + `install.py`),
   the MCP server (`BaseTool`/`ToolRegistry`, JSON Schema generated from Pydantic), and
@@ -48,7 +53,8 @@ Python + Pydantic, with no disk, network, or SQL access.
   `core/local_model.py` (local Ollama for `agent-loop` and `advise --ollama-model`),
   `core/issues.py` (GitHub issue/PR ingestion and causal linking), and the optional
   universal Tree-sitter polyglot extractor. Plan comparison lives in
-  `application/plan_compare.py`.
+  `application/plan_compare.py`. `core/index.py` also persists tip import facts in the
+  additive `git_advisor_cross_imports` table plus `packages` metadata for federation.
 
 ## Removed research layer
 

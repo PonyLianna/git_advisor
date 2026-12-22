@@ -26,8 +26,9 @@ NON_ARCHITECTURAL_ROOTS = frozenset({"benchmarks", "scripts"})
 
 
 def _is_non_architectural_path(path: str) -> bool:
-    """Consumer-only roots (benchmarks/scripts) are not misplaced product modules."""
-    return path.split("/", 1)[0].casefold() in NON_ARCHITECTURAL_ROOTS
+    """Consumer-only roots (benchmarks/scripts) and notebooks are not misplaced product modules."""
+    normalized = path.replace("\\", "/").casefold()
+    return normalized.endswith(".ipynb") or path.split("/", 1)[0].casefold() in NON_ARCHITECTURAL_ROOTS
 
 
 from .shared import (

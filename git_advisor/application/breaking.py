@@ -88,8 +88,10 @@ def detect_breaking_api(before: Graph, after: Graph, *, before_sources: dict[str
     lineage key suffixes (indexed snapshots vs live worktree extraction) compare correctly.
     """
     issues: list[dict] = []
-    before_nodes = {(node.path, node.kind, node.name): node for node in before.nodes.values()}
-    after_nodes = {(node.path, node.kind, node.name): node for node in after.nodes.values()}
+    before_nodes = {(node.path, node.kind, node.name): node for node in before.nodes.values()
+                    if not node.path.casefold().endswith(".ipynb")}
+    after_nodes = {(node.path, node.kind, node.name): node for node in after.nodes.values()
+                   if not node.path.casefold().endswith(".ipynb")}
     added = [after_nodes[key] for key in sorted(after_nodes.keys() - before_nodes.keys())]
     removed = [before_nodes[key] for key in sorted(before_nodes.keys() - after_nodes.keys())]
     added_symbols = {(row.path, row.kind, row.name): row for row in added if row.kind in PUBLIC_SYMBOL_KINDS}

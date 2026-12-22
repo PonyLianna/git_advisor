@@ -1,0 +1,159 @@
+{
+  "baseline": {
+    "files_touched": 3,
+    "hit_at_5": 1.0,
+    "matches": [
+      "benchmarks/sealed_runner.py",
+      "git_advisor/core/index.py",
+      "tests/test_scip_overlay.py"
+    ],
+    "p50_ms": 200.4,
+    "runs": 5,
+    "strategy": "shell_grep_read",
+    "tokens": 11559
+  },
+  "candidate": {
+    "callers": 10,
+    "files_touched": 1,
+    "hit_at_5": 1.0,
+    "minimal_tests": [
+      "tests/test_scip_overlay.py",
+      "tests/test_issues_indexing.py",
+      "tests/test_breaking_and_gate.py"
+    ],
+    "p50_ms": 122.46,
+    "runs": 5,
+    "strategy": "git_advisor_explore",
+    "targets": [
+      {
+        "kind": "function",
+        "line": 172,
+        "path": "git_advisor/core/index.py",
+        "symbol": "_scip_guard"
+      }
+    ],
+    "token_budget": {
+      "max_tokens": 2400,
+      "mode": "compact",
+      "tokens_est": 1569
+    },
+    "tokens": 1569
+  },
+  "config": {
+    "base": {
+      "baseline_strategy": "shell_grep_read",
+      "candidate_strategy": "git_advisor_explore",
+      "database": ".git-advisor.sqlite",
+      "expected_path": "git_advisor/core/index.py",
+      "max_tokens": 2400,
+      "question": "Compare single-call git_advisor_explore code-nav against shell git grep + per-file Read",
+      "repo": ".",
+      "runs": 5,
+      "scenario": "explore_code_nav",
+      "schema": "sealed-base-v1",
+      "symbol": "_scip_guard"
+    },
+    "base_sha256": "6ed8753429fc0dc3766d7d32d364bd7c12105767f925e3a4e9167fd4b97bc149",
+    "delta": {
+      "baseline": "shell_grep_read",
+      "gates": {
+        "max_p50_regression_pct": 50,
+        "min_hit_at_5": 1.0,
+        "min_token_reduction_pct": 40
+      },
+      "override": "git_advisor_explore",
+      "question": "Does one git_advisor_explore call find _scip_guard faster, with fewer tokens, than shell git grep + per-file Read?",
+      "schema": "sealed-delta-v1",
+      "slug": "explore-code-nav"
+    },
+    "delta_sha256": "5bcdad4fee782f5989e4b161c1b74ee2569dd5f432ee83f9cc7003091c08f79c"
+  },
+  "created_at": "2026-12-22T12:09:50.698768+00:00",
+  "deltas": {
+    "hit_at_5_delta": 0.0,
+    "latency_ms": -77.94,
+    "latency_pct": -38.89,
+    "token_reduction_pct": 86.43,
+    "tokens_delta": -9990
+  },
+  "gates": {
+    "checks": [
+      {
+        "actual": -38.89,
+        "gate": "max_p50_regression_pct",
+        "passed": true,
+        "threshold": 50
+      },
+      {
+        "actual": 86.43,
+        "gate": "min_token_reduction_pct",
+        "passed": true,
+        "threshold": 40
+      },
+      {
+        "actual": 1.0,
+        "gate": "min_hit_at_5",
+        "passed": true,
+        "threshold": 1.0
+      }
+    ],
+    "verdict": "PASS"
+  },
+  "git": {
+    "branch": "main",
+    "dirty": true,
+    "dirty_count": 34,
+    "dirty_files": [
+      "AM .github/workflows/git-advisor-sync.yml",
+      "M  README.md",
+      "M  benchmarks/README.md",
+      "AM benchmarks/configs/README.md",
+      "AM benchmarks/configs/explore_code_nav_base.json",
+      "AM benchmarks/configs/explore_code_nav_delta.json",
+      "M  benchmarks/mcp_benchmark.py",
+      "M  benchmarks/perf_gate.py",
+      "AD benchmarks/sealed/20261222T050519Z_explore-code-nav_c30caba1.json",
+      "A  benchmarks/sealed_runner.py",
+      "M  docs/contributing/architecture.md",
+      "M  docs/contributing/testing-and-benchmarks.md",
+      "M  docs/guides/02-mcp-setup.md",
+      "M  git_advisor/application/__init__.py",
+      "M  git_advisor/application/advise.py",
+      "M  git_advisor/application/context_pack.py",
+      "AM git_advisor/application/explore.py",
+      "A  git_advisor/application/federation.py",
+      "M  git_advisor/application/indexing.py",
+      "M  git_advisor/application/risk_model.py",
+      "M  git_advisor/application/test_selector.py",
+      "M  git_advisor/core/index.py",
+      "M  git_advisor/domain/contracts.py",
+      "M  git_advisor/interfaces/cli/main.py",
+      "M  git_advisor/interfaces/cli/query.py",
+      "M  git_advisor/interfaces/mcp/server.py",
+      "M  git_advisor/interfaces/mcp/tools.py",
+      "M  tests/contract/test_interfaces.py",
+      "M  tests/test_agent_loop_and_mcp.py",
+      "M  tests/test_breaking_and_gate.py",
+      "M  tests/test_budget_and_envelope.py",
+      "AM tests/test_explore_federation_sync.py",
+      "A  tests/test_sealed_runner.py",
+      "M  tests/unit/test_services.py"
+    ],
+    "sha": "c30caba141384a1ca52fbc0c105145c5fac0573739c23068d9c0e2b65decbf21",
+    "short_sha": "c30caba14138"
+  },
+  "inputs": {
+    "config_sha256": "46371d1e10aca4c63004ea40bcaac9ead63be008bd189e5a0917ffd42a65c02a",
+    "database": "C:\\Users\\Lina\\PycharmProjects\\jepa_git\\.git-advisor.sqlite",
+    "database_sha256": "6eed04a7610aca956308bd3f711032f3da50fccf87646d6d65aebf4c970a5fe6",
+    "indexed_tip": "c30caba141384a1ca52fbc0c105145c5fac0573739c23068d9c0e2b65decbf21",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "repo": "C:\\Users\\Lina\\PycharmProjects\\jepa_git",
+    "symbol": "_scip_guard"
+  },
+  "question": "Does one git_advisor_explore call find _scip_guard faster, with fewer tokens, than shell git grep + per-file Read?",
+  "scenario": "explore_code_nav",
+  "schema": "sealed-comparison-v1",
+  "slug": "explore-code-nav",
+  "verdict": "PASS"
+}

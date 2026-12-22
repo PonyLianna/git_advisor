@@ -350,7 +350,12 @@ def benchmark_outcomes(index: Index, scope: str = ".", *, through: str | None = 
 
 
 STRUCTURAL_AXES_SCHEMA = "structural-risk-axes-v1"
-SUPPORTED_AST_SUFFIXES = (".py", ".pyi")
+SUPPORTED_AST_SUFFIXES = (".py", ".pyi", ".ipynb")
+NON_CODE_SUFFIXES = frozenset({
+    ".md", ".rst", ".txt", ".json", ".jsonl", ".yml", ".yaml", ".toml", ".ini",
+    ".cfg", ".lock", ".csv", ".html", ".css", ".svg", ".png", ".jpg", ".jpeg",
+    ".gif", ".webp", ".ico",
+})
 
 
 def _bounded_structural_walk(graph, frontier: set[str], outgoing: bool, *, max_hops: int,
@@ -400,7 +405,11 @@ def structural_risk_axes(index: Index, changed_files: tuple[str, ...] | list[str
     graph = index.graph(base, None if scope_norm == "." else scope_norm)
     changed_set = set(changed)
     changed_nodes = {key for key, node in graph.nodes.items() if node.path in changed_set}
-    unsupported = sorted(path for path in changed if Path(path).suffix.lower() not in SUPPORTED_AST_SUFFIXES)
+    unsupported = sorted(
+        path for path in changed
+        if Path(path).suffix.lower() not in SUPPORTED_AST_SUFFIXES
+        and Path(path).suffix.lower() not in NON_CODE_SUFFIXES
+    )
     unused_axes: list[dict] = []
     if unsupported:
         for axis in ("upstream", "downstream"):

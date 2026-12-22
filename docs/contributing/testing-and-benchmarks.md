@@ -34,7 +34,7 @@ Publishing to PyPI/TestPyPI and configuring Trusted Publishing is documented in
 ## Benchmarks and performance gate
 
 ```bash
-# offline MCP benchmark (builds a synthetic repository, 7 tools + protocol)
+# offline MCP benchmark (builds a synthetic repository, 8 tools + protocol)
 python benchmarks/mcp_benchmark.py --output .benchmark_cache/mcp_stage.json
 
 # lightweight performance + token-budget gate (< 1 minute)

@@ -7,13 +7,15 @@ import subprocess
 
 from git_advisor.core.git import FileChange, Repository, TreeEntry, decode, supports_syntax
 from git_advisor.core.graph import Graph
+from git_advisor.domain.notebook import MAX_NOTEBOOK_BYTES, is_notebook_path
 from git_advisor.extractors.native_cpp import NativeGraph, language as native_language
+from git_advisor.extractors.notebook import parse_notebook_tree
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
 from git_advisor.extractors.typescript import contract_path, inspect_typescript, link_typescript
 
 
-EXTRACTOR_VERSION = "architecture-v1.5"
+EXTRACTOR_VERSION = "architecture-v1.6"
 
 
 def file_lineages(paths: dict[str, TreeEntry], previous: dict[str, str],
@@ -37,6 +39,7 @@ class Extractor:
         self.version = EXTRACTOR_VERSION + self.native.identity + self.universal.identity
         self.blobs: dict[str, bytes] = {}
         self.python: dict[str, ast.Module | SyntaxError] = {}
+        self.notebook_cache: dict[str, ast.Module | SyntaxError | None] = {}
         self.typescript_paths: dict[str, str] = {}
         self.typescript_facts: dict = {}
 
@@ -44,10 +47,26 @@ class Extractor:
         universal_ready = self.universal.available()
         syntax_blobs = {entry.oid for path, entry in paths.items() if entry.kind == "file" and (
             supports_syntax(path)
+            or is_notebook_path(path)
             or (self.native.parsers and native_language(path))
             or (universal_ready and self.universal.supports(path))
         )}
-        self.blobs.update(self.repo.blobs(sorted(syntax_blobs - self.blobs.keys())))
+        notebook_oids = {
+            entry.oid for path, entry in paths.items()
+            if entry.kind == "file" and is_notebook_path(path)
+        }
+        new_blobs = syntax_blobs - self.blobs.keys()
+        oversized_notebooks: set[str] = set()
+        new_notebooks = notebook_oids & new_blobs
+        if new_notebooks:
+            sizes = self.repo.blob_sizes(sorted(new_notebooks))
+            oversized_notebooks = {
+                oid for oid in new_notebooks
+                if sizes.get(oid, MAX_NOTEBOOK_BYTES + 1) > MAX_NOTEBOOK_BYTES
+            }
+        load_oids = sorted(new_blobs - oversized_notebooks)
+        if load_oids:
+            self.blobs.update(self.repo.blobs(load_oids))
         graph = Graph()
         syntax = {}
         native = {}
@@ -70,6 +89,23 @@ class Extractor:
             if entry.kind != "file":
                 continue
             oid = entry.oid
+            if is_notebook_path(path):
+                if oid in oversized_notebooks:
+                    graph.diagnostic(path, 1, "notebook_too_large",
+                                     f"Notebook exceeds {MAX_NOTEBOOK_BYTES} bytes; skipped.")
+                    continue
+                if oid not in self.notebook_cache:
+                    self.notebook_cache[oid] = parse_notebook_tree(self.blobs[oid])
+                tree = self.notebook_cache[oid]
+                if tree is None:
+                    continue
+                if isinstance(tree, SyntaxError):
+                    self.python[oid] = tree
+                    graph.diagnostic(path, tree.lineno or 1, "syntax_error", tree.msg)
+                else:
+                    self.python[oid] = tree
+                    syntax[path] = tree
+                continue
             if native_language(path):
                 if self.native.parsers:
                     native[path] = self.native.inspect(path, oid, self.blobs[oid])

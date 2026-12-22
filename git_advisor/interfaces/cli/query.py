@@ -39,6 +39,26 @@ def save_embedding_result(args, result: dict) -> dict:
 
 
 def query_index(index: Index, args) -> dict:
+    if args.command == "explore":
+        from git_advisor.application.explore import explore
+
+        result = explore(
+            index, query=getattr(args, "query", "") or "", symbol=getattr(args, "symbol", None),
+            file=getattr(args, "file", None), revision=getattr(args, "revision", None),
+            scope=getattr(args, "scope", ".") or ".", max_tokens=getattr(args, "max_tokens", 2400),
+            databases=tuple(getattr(args, "databases", ()) or ()),
+            workspace=getattr(args, "workspace", None),
+            primary_database=getattr(args, "db", None),
+        )
+        output = getattr(args, "output", None)
+        if output is not None:
+            from git_advisor.core.artifacts import write_record
+
+            saved = write_record(output, result)
+            return saved | {"schema": result["schema"], "base": result["base"],
+                            "targets": [t["symbol"] for t in result.get("targets", [])],
+                            "packet_sha256": result["packet_sha256"]}
+        return result
     scope = args.scope.replace("\\", "/") if args.scope else None
     hops = args.hops
     if args.command == "graph":

@@ -23,14 +23,15 @@ from git_advisor.interfaces.mcp.tools import (
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {"name": "git-advisor", "version": "1.1.0"}
 INSTRUCTIONS = (
-    "Use git_advisor_advise before broad Read/Grep to get ranked affected files, blast radius, "
-    "problem risk, and compact context. Tools accept an optional `database`; call "
-    "git_advisor_list_indexes first to discover local indexes. Use git_advisor_select_tests for "
-    "minimal regression tests, git_advisor_gate before commits for PASS/WARN/BLOCK without running "
-    "tests, and git_advisor_optimize_structure for clones/dead code/moves/cycles. Use "
-    "git_advisor_verify_refactor or git_advisor_agent_loop in an isolated sandbox; only CERTIFIED_SAFE "
-    "edits may be applied. If a tool returns status not_indexed, run `git-advisor index <repo>` and "
-    "retry; treat stale freshness or coverage warnings as missing evidence."
+    "Start code navigation with git_advisor_explore (symbol, file:symbol, or natural query) for "
+    "numbered definitions, 1-2 hop callers/callees, blast radius, and test hints. Use "
+    "git_advisor_advise before broad Read/Grep for ranked affected files and compact context. "
+    "Tools accept optional `database`; call git_advisor_list_indexes to discover local indexes. "
+    "Use git_advisor_select_tests for minimal regression tests, git_advisor_gate before commits, "
+    "and git_advisor_optimize_structure for clones/dead code/moves/cycles. Verify edits in "
+    "git_advisor_verify_refactor or git_advisor_agent_loop; only CERTIFIED_SAFE edits may be applied. "
+    "For cross-repo blast radius pass `databases` or `workspace`. On not_indexed run "
+    "`git-advisor index <repo>`; treat stale freshness or coverage warnings as missing evidence."
 )
 
 

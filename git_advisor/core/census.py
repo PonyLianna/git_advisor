@@ -30,6 +30,7 @@ LANGUAGE_BY_SUFFIX = {
     ".php": "php", ".swift": "swift", ".scala": "scala",
     ".sh": "shell", ".bash": "shell", ".md": "markdown", ".json": "json", ".toml": "toml",
     ".yaml": "yaml", ".yml": "yaml", ".html": "html", ".css": "css", ".sql": "sql",
+    ".ipynb": "jupyter",
 }
 SCIP_TOOL_BY_LANGUAGE = {
     "python": "scip-python",
@@ -91,6 +92,11 @@ def classify_file(rel_path: str) -> FileClassification:
     for dir_part, folded in zip(dirs, folded_dirs, strict=True):
         if folded in FIXTURE_DIRS:
             return FileClassification("fixture", f"fixture directory: {dir_part}", f"**/{dir_part}/**")
+    for dir_part, folded in zip(dirs, folded_dirs, strict=True):
+        if folded == ".ipynb_checkpoints":
+            return FileClassification(
+                "generated", f"notebook checkpoint directory: {dir_part}", "**/.ipynb_checkpoints/**",
+            )
     folded_name = name.casefold()
     for suffix in GENERATED_SUFFIXES:
         if folded_name.endswith(suffix.casefold()):

@@ -49,15 +49,22 @@ class InterfaceContractTests(unittest.TestCase):
         self.assertEqual(parsed.intent, "fix auth")
         with self.assertRaises(Exception):
             AdviseTool().parse({"database": 123, "intent": "x"})
+        explore_schema = registry.schema("git_advisor_explore")
+        explore_props = explore_schema["inputSchema"]["properties"]
+        self.assertIn("symbol", explore_props)
+        self.assertIn("max_tokens", explore_props)
+        self.assertTrue(explore_schema["annotations"]["readOnlyHint"])
 
     def test_mcp_server_presets_and_readonly_filter_schemas(self):
         server = McpServer(None, preset="review", read_only=True)
         names = [tool["name"] for tool in server.tools()]
         self.assertEqual(names, ["git_advisor_list_indexes", "git_advisor_advise",
-                                 "git_advisor_optimize_structure", "git_advisor_select_tests",
-                                 "git_advisor_gate"])
+                                 "git_advisor_explore", "git_advisor_optimize_structure",
+                                 "git_advisor_select_tests", "git_advisor_gate"])
         full = McpServer(None, preset="full", read_only=False)
-        self.assertEqual(len(full.tools()), 7)
+        self.assertEqual(len(full.tools()), 8)
+        minimal = McpServer(None, preset="minimal", read_only=False)
+        self.assertIn("git_advisor_explore", [tool["name"] for tool in minimal.tools()])
         self.assertFalse({tool["name"]: tool["annotations"]["readOnlyHint"] for tool in full.tools()}["git_advisor_verify_refactor"])
 
 

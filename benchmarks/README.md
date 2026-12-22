@@ -4,7 +4,7 @@
 
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
-## 1. Unit & Integration Test Suite (Offline, 159 tests)
+## 1. Unit & Integration Test Suite (Offline, 181 tests)
 
 Verifies every core subsystem (`advise`, `LogCQRHurdle + ACI`, `HybridImpactRanker`, `optimize-structure`, `select-tests`, `verify-refactor`, `agent-loop`, `mcp-serve`, and the local viewer):
 
@@ -24,7 +24,7 @@ Verifies incremental index reuse, token budgets, advise latency (synthetic + rea
 
 ## 3. Live Stdio MCP Benchmark (Offline + Optional OSS)
 
-Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 7 MCP tools, JSONL + `Content-Length` framing, and `--read-only` isolation:
+Spawns the real `python -m git_advisor mcp-serve` stdio JSON-RPC 2.0 server and tests all 8 MCP tools (including `git_advisor_explore` code-nav cases), JSONL + `Content-Length` framing, and `--read-only` isolation:
 
 ```bash
 # Completely offline (~5 seconds)
@@ -119,4 +119,71 @@ Strictly causal results re-measured on `git-advisor 1.1.0` (metric `PASS@k` = `h
   `zero_shot_py` **PASS@1 30.7%**, **PASS@5 50.2%** (BM25: 19.4% / 37.1%);
   `online_in_repo` PASS@1 31.1%, PASS@5 50.1%; ZeroShot-PY >= BM25 on 33/34 languages;
   `LogCQRHurdle + ACI` 90% coverage 86.0%–100.0% (mean 94.6%); p50 latency 1.2–6.3 ms.
-- **v1.1.0 gates:** 159 tests OK; `perf_gate.py` passed; live stdio MCP benchmark 13/13 passed (p50 141.8 ms).
+- **Post-hardening gates:** 181 tests OK; `perf_gate.py` passed (`repo advise` p50 244.69 ms, 323 compact tokens); live stdio MCP benchmark 15/15 passed (p50 155.6 ms, including `explore` code-nav cases); sealed `explore` A/B `PASS` (`−86.43%` tokens, `−38.89%` latency, Hit@5 `1.0`, record `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab2…`).
+
+## 8. Sealed A/B Benchmark Records
+
+`benchmarks/sealed_runner.py` runs a baseline vs candidate comparison from a base config and
+a compact delta config (`question`, `baseline`, `override`, `gates`) and writes an immutable
+JSON record under `benchmarks/sealed/`:
+
+```bash
+python benchmarks/sealed_runner.py
+python benchmarks/perf_gate.py --repo . --seal
+python benchmarks/mcp_benchmark.py --seal
+```
+
+Each sealed record includes git SHA and dirty-tree status, config/input SHA-256 digests,
+paired latency/token/Hit@5 metrics, deltas, and gate PASS/FAIL. Existing sealed files are
+never overwritten. Config schema: [configs/README.md](configs/README.md).
+
+
+## 9. Extended Real-Repository Polygon Audit (72 repos · notebooks · polyglot · federation)
+
+`benchmarks/mega_polygon_audit.py` streams one shallow bare clone at a time, indexes with
+`git_advisor`, measures notebook health (files, broken cells, syntax errors), indexing time,
+SQLite size, `explore` p50/tokens, causal `advise` PASS@K/Recall/MRR + LogCQR coverage, and
+structural gate risk, appends a checkpoint to JSONL, then deletes the clone. It covers all
+72 cataloged repositories (cohort A = 18 notebook/ML repos, B = 33 all-language repos,
+C = 21 other languages, D = 5 zero-checkout federation pairs) and is resumable:
+
+```bash
+# Tier 1 pilot: 8 notebook + 8 polyglot repos + 2 federation pairs
+python benchmarks/mega_polygon_audit.py --tier pilot \
+    --commits 30 --output .benchmark_cache/polygon_results.jsonl \
+    --summary-out .benchmark_cache/polygon_summary.json
+
+# Full 72-repo pass (resumable: --resume skips completed records)
+python benchmarks/mega_polygon_audit.py --tier full --commits 30 --resume \
+    --per-repo-timeout 900 \
+    --output .benchmark_cache/polygon_results.jsonl \
+    --summary-out .benchmark_cache/polygon_summary.json
+```
+
+Ordinary and notebook repositories clone `--bare --single-branch --depth=<depth>` (one fast
+pack download); only giant repositories (`linux`, `jdk`, `kotlin`, `rust`, `vscode`, `cpython`,
+`dotnet/runtime`, ...) use `--filter=blob:none` with a per-repo wall-clock cap. Subset runs:
+`--repos fastai/fastbook,dbt-labs/jaffle_shop --skip-pairs`; pair-only: `--cohorts D`.
+
+## 10. Causal Training Dataset Collector & Baselines
+
+`benchmarks/collect_training_dataset.py` writes strictly causal `ChangePredictionExample`
+records (graph, files, BM25, co-change, history and degrees from the parent snapshot only),
+filters merge commits, formatters/reverts, generated files, oversized changes and notebook
+output-only reruns, and materializes `dataset/{train,val_temporal,test_unseen}/<repo>.jsonl`
+plus a SHA-256 `dataset/manifest.json` (updated after every repo). Candidates are deterministically
+shuffled (no label-position leak), carry `in_retrieval_pool` and graph `candidate_edges` indices,
+and non-train splits drop forced oracle positives. `benchmarks/dataset_manifest.yaml` lists 80 repos.
+
+```bash
+# Local smoke
+python benchmarks/collect_training_dataset.py --repo /path/to/repo --repo-name org/repo \
+    --split train --commits-per-repo 50 --output-dir dataset --val-fraction 0
+
+# Manifest collection (temporal holdout for train repos)
+python benchmarks/collect_training_dataset.py --manifest benchmarks/dataset_manifest.yaml \
+    --commits-per-repo 200 --output-dir dataset --resume
+
+# Causal baselines (bm25_only, hybrid_zero_shot, hybrid_online) + sealed record
+python benchmarks/dataset_baseline.py --dataset dataset --sealed-dir benchmarks/sealed
+```

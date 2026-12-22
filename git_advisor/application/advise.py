@@ -18,6 +18,7 @@ from git_advisor.application.budget import BudgetUnit, fit_units, sanitize_secre
 from git_advisor.application.context_pack import pack_llm_context
 from git_advisor.application.dynamic_boundaries import scan_dynamic_boundaries
 from git_advisor.domain.envelope import build_envelope
+from git_advisor.domain.notebook import is_notebook_path, parse_notebook
 from git_advisor.application.freshness import check_index_freshness, read_sources
 from git_advisor.application.grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
 from git_advisor.application.impact_ranker import HybridImpactRanker, feature_matrix
@@ -50,7 +51,8 @@ def _build_snippets(index: Index, sha: str, ranked_files: list[dict], tracked_fi
         text = sources.get(row["path"])
         if text is None:
             continue
-        lines = text.splitlines()
+        notebook = parse_notebook(text) if is_notebook_path(row["path"]) else None
+        lines = notebook.python_source.splitlines() if notebook is not None else text.splitlines()
         centers: list[int] = []
         for symbol in (row.get("matched_symbols") or [])[:3]:
             pattern = re.compile(rf"\b{re.escape(symbol)}\b")
@@ -71,9 +73,28 @@ def _build_snippets(index: Index, sha: str, ranked_files: list[dict], tracked_fi
         if not parts:
             continue
         parts.sort()
-        full = sanitize_secrets("\n".join(entry for _, entry in parts))
-        skeleton_line = parts[0][1].split("\t", 1)[-1]
-        skeleton = sanitize_secrets(f"{row['path']}:{parts[0][0]}\t{skeleton_line}")
+        if notebook is not None:
+            cell_cache = {cell.index: cell.source.splitlines() for cell in notebook.cells}
+            rendered: list[str] = []
+            first_code = ""
+            current_cell: int | None = None
+            for number in sorted(used_lines):
+                mapped = notebook.line_map.get(number)
+                cell_no, cell_line = mapped if mapped else (1, number)
+                original = cell_cache.get(cell_no, [])
+                line_text = original[cell_line - 1] if 0 < cell_line <= len(original) else lines[number - 1]
+                if cell_no != current_cell:
+                    rendered.append(f"# cell {cell_no}")
+                    current_cell = cell_no
+                if not first_code:
+                    first_code = line_text
+                rendered.append(f"{cell_line}\t{line_text}")
+            full = sanitize_secrets("\n".join(rendered))
+            skeleton = sanitize_secrets(f"{row['path']}:{sorted(used_lines)[0]}\t{first_code}")
+        else:
+            full = sanitize_secrets("\n".join(entry for _, entry in parts))
+            skeleton_line = parts[0][1].split("\t", 1)[-1]
+            skeleton = sanitize_secrets(f"{row['path']}:{parts[0][0]}\t{skeleton_line}")
         units.append(BudgetUnit(id=row["path"], full=full, skeleton=skeleton, group=row["path"]))
     if not units:
         return [], None
@@ -283,7 +304,9 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
            include_snippets: bool = False, max_tokens: int = SNIPPET_MAX_TOKENS,
            embedder: DenseEmbedder | None = None,
            ollama_model: str | None = None, ollama_port: int = 11434,
-           ollama_timeout: int = 120) -> dict:
+           ollama_timeout: int = 120,
+           databases: tuple[str, ...] | list[str] = (), workspace: str | None = None,
+           primary_database: Path | None = None) -> dict:
     """Generate a pre-change advisory packet from natural-language intent alone."""
     intent = required_text(intent, "a natural-language change description")
     if type(top_k) is not int or not 1 <= top_k <= 20:
@@ -389,6 +412,16 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     }
     if dynamic_warnings:
         payload["coverage"]["dynamic_boundaries"] = dynamic_warnings
+    if databases or workspace:
+        from git_advisor.application.federation import cross_repo_impact
+
+        cross = cross_repo_impact(
+            primary_database=primary_database, primary_settings=index.settings(),
+            changed_files=[row["path"] for row in ranked_files],
+            changed_symbols=focus_symbols, databases=databases, workspace=workspace,
+        )
+        if cross is not None:
+            payload["cross_repo"] = cross
     snippets_truncation = None
     if include_snippets:
         snippets, snippets_truncation = _build_snippets(
@@ -424,7 +457,9 @@ class AdviseService(DomainService):
                train_ranker: bool = True, include_llm_context: bool = False,
                include_snippets: bool = False, max_tokens: int = 18000,
                ollama_model: str | None = None, ollama_port: int = 11434,
-               ollama_timeout: int = 120) -> dict[str, Any]:
+               ollama_timeout: int = 120,
+               databases: tuple[str, ...] | list[str] = (),
+               workspace: str | None = None) -> dict[str, Any]:
         from git_advisor.application.advise import advise
 
         with self.uow_factory() as uow:
@@ -443,6 +478,9 @@ class AdviseService(DomainService):
                 ollama_model=ollama_model,
                 ollama_port=ollama_port,
                 ollama_timeout=ollama_timeout,
+                databases=tuple(databases or ()),
+                workspace=workspace,
+                primary_database=getattr(uow, "database", None),
             )
 
     def optimize_structure(self, *, revision: str | None = None, scope: str = ".", horizon: int = 10,

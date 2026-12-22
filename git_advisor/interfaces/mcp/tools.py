@@ -32,6 +32,20 @@ class AdviseArgs(ToolArgs):
     llm_context: bool = True
     include_snippets: bool = False
     max_tokens: int = Field(default=18000, ge=100, le=18000)
+    databases: list[str] = Field(default_factory=list, description="Optional sibling .sqlite indexes for zero-checkout cross-repo blast radius.")
+    workspace: str | None = Field(default=None, description="Optional git-advisor-workspace.json or directory with sibling indexes.")
+
+
+class ExploreArgs(ToolArgs):
+    database: str | None = Field(default=None, description="Optional path to a git_advisor SQLite index.")
+    query: str = Field(default="", description="Natural-language query, symbol, or file:symbol.")
+    symbol: str | None = Field(default=None, description="Exact symbol or file:symbol to explore.")
+    file: str | None = Field(default=None, description="Optional repository-relative file filter.")
+    revision: str | None = None
+    scope: str = "."
+    max_tokens: int = Field(default=2400, ge=200, le=18000)
+    databases: list[str] = Field(default_factory=list)
+    workspace: str | None = None
 
 
 class OptimizeStructureArgs(ToolArgs):
@@ -200,24 +214,9 @@ class ListIndexesTool(BaseTool[ListIndexesArgs]):
         if not root.is_dir():
             raise ValueError(f"Directory not found: {root}")
         found: list[dict] = []
-        for path in sorted(root.rglob("*.sqlite")):
-            try:
-                with SqlAlchemyUoW(path, read_only=True) as uow:
-                    rows = uow.snapshots.rows()
-                    settings = uow.index.settings()
-                    from git_advisor.core.issues import issue_count
-                    found.append({
-                        "database": str(path.resolve()),
-                        "source_name": settings.get("source_name"),
-                        "paths": settings.get("paths", []),
-                        "snapshots": len(rows),
-                        "tip_sha": rows[-1]["sha"][:12] if rows else None,
-                        "issues_count": issue_count(uow.connection),
-                    })
-            except Exception:
-                continue
-            if len(found) >= args.limit:
-                break
+        from git_advisor.application.federation import list_workspace_indexes
+
+        found = list_workspace_indexes(root, limit=args.limit)
         return {
             "root_dir": str(root),
             "default_database": str(context.database.resolve()) if context.database and context.database.is_file() else None,
@@ -242,8 +241,28 @@ class AdviseTool(BaseTool[AdviseArgs]):
             args.intent, revision=args.revision, scope=scope, top_k=args.top_k,
             anchors=tuple(args.anchors), include_llm_context=args.llm_context,
             include_snippets=args.include_snippets, max_tokens=args.max_tokens,
+            databases=tuple(args.databases), workspace=args.workspace,
         )
         return result["llm_context"] if args.llm_context else result
+
+
+class ExploreTool(BaseTool[ExploreArgs]):
+    name = "git_advisor_explore"
+    description = "Single-call code navigation: ranked definitions with numbered snippets, 1-2 hop callers/callees, local + cross-repo blast radius, and minimal test hints."
+    input_model = ExploreArgs
+
+    def execute(self, args: ExploreArgs, context: ToolContext) -> dict:
+        from git_advisor.application.explore import ExploreService
+
+        db = _resolve_db(args, context)
+        scope = PathNormalizer.normalize(args.scope)
+        _check_scope(db, args.revision, scope)
+        service = ExploreService(lambda: SqlAlchemyUoW(db, read_only=True))
+        return service.explore(
+            query=args.query, symbol=args.symbol, file=args.file, revision=args.revision,
+            scope=scope, max_tokens=args.max_tokens, databases=tuple(args.databases),
+            workspace=args.workspace,
+        )
 
 
 class OptimizeStructureTool(BaseTool[OptimizeStructureArgs]):
@@ -343,7 +362,7 @@ class ToolRegistry:
     def __init__(self, tools: list[BaseTool] | None = None):
         self._tools: dict[str, BaseTool] = {}
         for tool in tools or [
-            ListIndexesTool(), AdviseTool(), OptimizeStructureTool(), SelectTestsTool(),
+            ListIndexesTool(), AdviseTool(), ExploreTool(), OptimizeStructureTool(), SelectTestsTool(),
             GateTool(), VerifyRefactorTool(), AgentLoopTool(),
         ]:
             self.register(tool)
@@ -368,9 +387,10 @@ DEFAULT_REGISTRY = ToolRegistry()
 
 
 PRESETS = {
-    "minimal": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_select_tests"],
-    "review": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_optimize_structure",
-               "git_advisor_select_tests", "git_advisor_gate"],
+    "minimal": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
+                "git_advisor_select_tests"],
+    "review": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
+               "git_advisor_optimize_structure", "git_advisor_select_tests", "git_advisor_gate"],
     "refactor": [tool.name for tool in DEFAULT_REGISTRY.tools.values()],
     "full": [tool.name for tool in DEFAULT_REGISTRY.tools.values()],
 }
