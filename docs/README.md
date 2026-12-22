@@ -13,6 +13,7 @@ MCP server for coding agents.
 - [05-scip-and-languages.md](guides/05-scip-and-languages.md) — supported languages and how to connect SCIP
 - [06-troubleshooting.md](guides/06-troubleshooting.md) — Windows, `uv`, caches, and common errors
 - [07-publishing.md](guides/07-publishing.md) — building and publishing a release to PyPI / TestPyPI via Trusted Publishing
+- [08-issues.md](guides/08-issues.md) — indexing GitHub issues and pull requests for causal advice context
 
 ## 🔵 For contributors
 

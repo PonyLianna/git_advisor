@@ -22,6 +22,7 @@ PRODUCT_COMMANDS = {
     "index", "census", "advise", "mine-outcomes", "benchmark-outcomes", "optimize-structure",
     "verify-refactor", "select-tests", "agent-loop", "gate", "report", "graph", "diff",
     "embed", "trajectory", "history", "inventory", "install", "mcp-serve", "view",
+    "issues-import", "issues-fetch", "import-issues", "fetch-issues",
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode="markdown")
@@ -62,6 +63,53 @@ def index_command(
         excludes=tuple(exclude or ()), scip=scip, allow_scip_downgrade=allow_scip_downgrade,
         database=database,
     )
+
+
+@app.command("issues-import")
+def issues_import_command(
+    ctx: typer.Context,
+    path: Path = typer.Argument(...),
+    source: str | None = typer.Option(None, "--source"),
+) -> dict:
+    database = _database(ctx, "issues-import")
+    from git_advisor.core.issues import import_issues_jsonl
+    return import_issues_jsonl(database, path, source=source)
+
+
+@app.command("import-issues")
+def import_issues_alias_command(
+    ctx: typer.Context,
+    path: Path = typer.Argument(...),
+    source: str | None = typer.Option(None, "--source"),
+) -> dict:
+    return issues_import_command(ctx, path, source)
+
+
+@app.command("issues-fetch")
+def issues_fetch_command(
+    ctx: typer.Context,
+    repo: str = typer.Argument(...),
+    state: str = typer.Option("all", "--state"),
+    max_pages: int = typer.Option(10, "--max-pages"),
+    token: str | None = typer.Option(None, "--token"),
+    no_prs: bool = typer.Option(False, "--no-prs"),
+) -> dict:
+    database = _database(ctx, "issues-fetch")
+    from git_advisor.core.issues import import_github_issues
+    return import_github_issues(database, repo, state=state, max_pages=max_pages,
+                                include_prs=not no_prs, token=token)
+
+
+@app.command("fetch-issues")
+def fetch_issues_alias_command(
+    ctx: typer.Context,
+    repo: str = typer.Argument(...),
+    state: str = typer.Option("all", "--state"),
+    max_pages: int = typer.Option(10, "--max-pages"),
+    token: str | None = typer.Option(None, "--token"),
+    no_prs: bool = typer.Option(False, "--no-prs"),
+) -> dict:
+    return issues_fetch_command(ctx, repo, state, max_pages, token, no_prs)
 
 
 @app.command("census")

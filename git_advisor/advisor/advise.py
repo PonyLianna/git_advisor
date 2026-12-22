@@ -311,6 +311,15 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
 
     blast_radius, median_mover = _blast_radius_calibration(mined, intent)
     focus_paths = {row["path"] for row in grounded["anchors"]} | {row["path"] for row in ranked_files}
+    focus_symbols = tuple(dict.fromkeys(
+        symbol for row in [*grounded["anchors"], *ranked_files]
+        for symbol in row.get("matched_symbols", ())
+    ))
+    from git_advisor.core.issues import link_issues
+    issue_matches = link_issues(
+        index, revision=base["sha"], query=intent, files=sorted(focus_paths),
+        symbols=focus_symbols, limit=5,
+    )
     relevant_diagnostics = [
         item for item in graph.diagnostics
         if item.get("kind") in PROBLEM_DIAGNOSTICS
@@ -360,6 +369,7 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
             "candidate_pool_size": len(grounded["candidates"]),
             "tracked_files": grounded["tracked_files"],
             "history_precedents": grounded["history_precedents"],
+            "issues": issue_matches,
         },
         "impact": {
             "ranker_mode": ranker.mode,
@@ -369,6 +379,7 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
             "subsystems": subsystems,
         },
         "blast_radius": blast_radius,
+        "issues": {"count": len(issue_matches), "items": issue_matches},
         "problem_risk": problem_risk,
         "confidence_gate": confidence_gate,
         "coverage": {

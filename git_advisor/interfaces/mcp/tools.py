@@ -205,12 +205,14 @@ class ListIndexesTool(BaseTool[ListIndexesArgs]):
                 with SqlAlchemyUoW(path, read_only=True) as uow:
                     rows = uow.snapshots.rows()
                     settings = uow.index.settings()
+                    from git_advisor.core.issues import issue_count
                     found.append({
                         "database": str(path.resolve()),
                         "source_name": settings.get("source_name"),
                         "paths": settings.get("paths", []),
                         "snapshots": len(rows),
                         "tip_sha": rows[-1]["sha"][:12] if rows else None,
+                        "issues_count": issue_count(uow.connection),
                     })
             except Exception:
                 continue

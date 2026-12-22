@@ -30,6 +30,28 @@ CREATE TABLE IF NOT EXISTS git_advisor_snapshots (
     lineages TEXT NOT NULL,
     vector TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS git_advisor_issues (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL DEFAULT '',
+    repo TEXT NOT NULL DEFAULT '',
+    number INTEGER,
+    kind TEXT NOT NULL DEFAULT 'issue',
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    labels TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT,
+    updated_at TEXT,
+    closed_at TEXT,
+    merged_at TEXT,
+    url TEXT NOT NULL DEFAULT '',
+    files TEXT NOT NULL DEFAULT '[]',
+    symbols TEXT NOT NULL DEFAULT '[]',
+    payload TEXT NOT NULL DEFAULT '{}',
+    imported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_git_advisor_issues_created ON git_advisor_issues(created_at);
 """
 
 
@@ -172,10 +194,11 @@ class Index:
 
     def description(self) -> dict:
         settings = self.settings()
+        from git_advisor.core.issues import issue_count
         return {"source": settings.get("source_name", settings.get("git_dir")), "paths": settings.get("paths", []),
                 "revisions": [json.loads(row[0]) for row in self.connection.execute(
                     "SELECT commit_record FROM git_advisor_snapshots ORDER BY position DESC"
-                )]}
+                )], "issues_count": issue_count(self.connection)}
 
     def find(self, revision: str | None) -> sqlite3.Row:
         if revision is None or revision == "HEAD":

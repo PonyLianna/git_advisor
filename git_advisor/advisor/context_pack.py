@@ -89,6 +89,14 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
         compact["freshness"] = {key: value for key, value in freshness.items() if key != "status" and value}
     if packet.get("snippets"):
         compact["snippets"] = packet["snippets"]
+    issue_items = packet.get("issues", {}).get("items", [])
+    if issue_items:
+        compact["issues"] = [
+            {"id": item.get("id"), "kind": item.get("kind"), "title": item.get("title"),
+             "score": item.get("score"), "files": item.get("linked_files", [])[:3],
+             "url": item.get("url")}
+            for item in issue_items[:3]
+        ]
     if packet.get("envelope", {}).get("confidence_tier"):
         compact["confidence_tier"] = packet["envelope"]["confidence_tier"]
 

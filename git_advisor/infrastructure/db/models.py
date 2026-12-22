@@ -76,3 +76,26 @@ class DocumentPathORM(Base):
 class DocumentScanORM(Base):
     __tablename__ = "git_advisor_document_scans"
     sha: Mapped[str] = mapped_column(String, primary_key=True)
+
+class IssueRecordORM(Base):
+    __tablename__ = "git_advisor_issues"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    source: Mapped[str] = mapped_column(String, nullable=False, default="")
+    repo: Mapped[str] = mapped_column(String, nullable=False, default="")
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False, default="issue")
+    title: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    state: Mapped[str] = mapped_column(String, nullable=False, default="")
+    author: Mapped[str] = mapped_column(String, nullable=False, default="")
+    labels: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    closed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    merged_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    url: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    files: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    symbols: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    imported_at: Mapped[str] = mapped_column(String, nullable=False)
+
