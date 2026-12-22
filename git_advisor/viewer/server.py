@@ -22,12 +22,13 @@ class Viewer:
         self.forecast_only = bool(forecast_only or read_only)
         self.read_only = self.forecast_only
         if port == 0:
-            probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-            probe.close()
-        self.server_port = port
+            port = 0
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen(128)
+        self._listener = listener
+        self.server_port = listener.getsockname()[1]
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}"
         app = create_app(self.database, read_only=self.forecast_only, static_dir=ASSETS)
@@ -46,13 +47,18 @@ class Viewer:
         self.server_close()
 
     def serve_forever(self) -> None:
-        self._server.run()
+        self._server.run(sockets=[self._listener])
 
     def shutdown(self) -> None:
         self._server.should_exit = True
 
     def server_close(self) -> None:
         self._closed = True
+        if self._listener.fileno() >= 0:
+            try:
+                self._listener.close()
+            except OSError:
+                pass
 
 
 def serve(database: Path, port: int, open_browser: bool, *, forecast_only: bool = False) -> None:
