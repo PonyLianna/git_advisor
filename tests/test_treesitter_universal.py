@@ -13,7 +13,6 @@ from git_advisor.extractors.treesitter_universal import (
     LANGUAGE_SPECS,
     UniversalTreeSitterExtractor,
 )
-from git_advisor.infrastructure.extractors.registry import ExtractorRegistry
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -35,9 +34,8 @@ class FallbackTests(unittest.TestCase):
             result = extractor.extract({"path": "src/main.go", "text": "package main\nfunc main() {}\n"})
             self.assertFalse(result["available"])
             self.assertEqual(result["symbols"], [])
-            registry = ExtractorRegistry()
-            self.assertIsNone(registry.for_path("src/main.go"))
-            self.assertIsNotNone(registry.for_path("src/app.py"))
+            self.assertTrue(extractor.supports("src/main.go"))
+            self.assertFalse(extractor.supports("src/app.py"))
 
 
 @unittest.skipUnless(UniversalTreeSitterExtractor().available(), "install the polyglot extra")
@@ -136,12 +134,12 @@ class UniversalExtractionTests(unittest.TestCase):
         self.assertEqual(facts["inherits"][0]["base"], "Base")
         self.assertIn(("main", "hello"), {(c["caller"], c["callee"]) for c in facts["calls"]})
 
-    def test_registry_routes_polyglot_files(self):
-        registry = ExtractorRegistry()
+    def test_polyglot_paths_route_to_universal_extractor(self):
+        extractor = UniversalTreeSitterExtractor()
         for path in ("src/main.go", "src/lib.rs", "src/Main.java", "web/app.js",
                      "app/Main.cs", "lib/task.rb"):
-            self.assertIsInstance(registry.for_path(path), UniversalTreeSitterExtractor)
-        self.assertEqual(registry.extract("src/main.go", {
+            self.assertTrue(extractor.supports(path))
+        self.assertEqual(extractor.extract({
             "path": "src/main.go", "text": "package main\nfunc main() {}\n",
         })["language"], "go")
 

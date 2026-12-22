@@ -189,26 +189,28 @@ def gate(index: Index, *, staged: bool = False, files: tuple[str, ...] | list[st
     excludes = tuple(index.settings().get("excludes", ()))
     use_staged = bool(staged and worktree is None)
     before_graph = index.graph(base, None if scope_norm == "." else scope_norm)
-    after_graph, syntax_errors = _extract_current_python_graph(
-        repo, root, scope_norm, changed=changed, excludes=excludes, use_staged=use_staged,
-    )
-
-    before_sets = {frozenset(cycle.get("files", ())) for cycle in _cycles_in(before_graph, scope_norm)}
-    after_cycles = _cycles_in(after_graph, scope_norm) if changed else []
     changed_set = set(changed)
-    new_cycles = [
-        cycle for cycle in after_cycles
-        if frozenset(cycle.get("files", ())) not in before_sets
-        and (not changed_set or set(cycle.get("files", ())) & changed_set)
-    ]
-
-    before_sources, after_sources = _source_texts(
-        index, repo, base["sha"], changed, root, use_staged=use_staged,
-    )
-    breaking = detect_breaking_api(before_graph, after_graph,
-                                   before_sources=before_sources, after_sources=after_sources)
-    if changed_set:
+    if changed:
+        after_graph, syntax_errors = _extract_current_python_graph(
+            repo, root, scope_norm, changed=changed, excludes=excludes, use_staged=use_staged,
+        )
+        before_sets = {frozenset(cycle.get("files", ())) for cycle in _cycles_in(before_graph, scope_norm)}
+        after_cycles = _cycles_in(after_graph, scope_norm)
+        new_cycles = [
+            cycle for cycle in after_cycles
+            if frozenset(cycle.get("files", ())) not in before_sets
+            and (not changed_set or set(cycle.get("files", ())) & changed_set)
+        ]
+        before_sources, after_sources = _source_texts(
+            index, repo, base["sha"], changed, root, use_staged=use_staged,
+        )
+        breaking = detect_breaking_api(before_graph, after_graph,
+                                       before_sources=before_sources, after_sources=after_sources)
         breaking = [issue for issue in breaking if issue["path"] in changed_set]
+    else:
+        syntax_errors = []
+        new_cycles = []
+        breaking = []
     axes = structural_risk_axes(index, changed, revision=base["sha"], scope=scope_norm)
     affected_files = sorted(set(axes["upstream"]["affected_files"]) | set(axes["downstream"]["affected_files"]))
 

@@ -141,6 +141,17 @@ class GateTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as connection:
             return gate(Index(connection), repo_path_override=self.repo, **kwargs)
 
+    def test_empty_diff_passes_without_false_breaking_api(self):
+        for kwargs in ({}, {"staged": True}, {"files": []}):
+            result = self._gate(**kwargs)
+            self.assertEqual(result["verdict"], "PASS", result["reasons"])
+            self.assertEqual(result["changed_files"], [])
+            self.assertEqual(result["reasons"], [])
+            self.assertFalse(result["breaking_api"]["breaking"])
+            self.assertEqual(result["breaking_api"]["count"], 0)
+            self.assertEqual(result["blast_radius"]["count"], 0)
+            self.assertFalse(result["risk_axes"]["incomplete_walk"])
+
     def test_safe_change_pass_high_risk_and_blast_radius_warn(self):
         (self.repo / "a.py").write_text("import b  # safe comment\n\ndef handler(x):\n    return b.run(x)\n",
                                         encoding="utf-8")

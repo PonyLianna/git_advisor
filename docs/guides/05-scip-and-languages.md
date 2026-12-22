@@ -14,7 +14,7 @@
   Elixir, Lua, Zig, Bash, C, C++, HCL and SQL. It extracts functions, classes, imports,
   calls, and inheritance, linking them with `method="treesitter-<lang>"`. The package is
   optional: when `tree-sitter` or `tree-sitter-language-pack` is missing, extraction is
-  skipped gracefully and the extractor registry reports the language as unavailable.
+  skipped gracefully and the universal extractor reports the language as unavailable.
 - **Other languages** — file nodes are always indexed; upgrade to the polyglot extra or a
   **SCIP overlay** for cross-file semantic edges.
 

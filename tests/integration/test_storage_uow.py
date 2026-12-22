@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from git_advisor.infrastructure.db.models import SnapshotORM
 from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
-from git_advisor.infrastructure.extractors.registry import ExtractorRegistry
 
 
 class StorageIntegrationTests(unittest.TestCase):
@@ -43,26 +42,6 @@ class StorageIntegrationTests(unittest.TestCase):
             raw = uow.connection
             with self.assertRaises(Exception):
                 raw.execute("INSERT INTO git_advisor_snapshots VALUES (9, 'zzz', '{}', '[]', '{}', '{}', '[]')")
-
-
-class ExtractorRegistryTests(unittest.TestCase):
-    def test_registering_mock_extractor_needs_no_indexing_service_change(self):
-        class MockExtractor:
-            language = "mock"
-
-            def supports(self, path):
-                return path.endswith(".mock")
-
-            def extract(self, source):
-                return {"language": "mock", "symbols": [source["path"]]}
-
-        registry = ExtractorRegistry()
-        registry.register(MockExtractor())
-        self.assertIn("mock", registry.languages())
-        found = registry.for_path("src/widget.mock")
-        self.assertIsNotNone(found)
-        self.assertEqual(found.extract({"path": "src/widget.mock"}), {"language": "mock", "symbols": ["src/widget.mock"]})
-        self.assertEqual(registry.extract("src/a.py", {"path": "src/a.py"})["language"], "python")
 
 
 if __name__ == "__main__":

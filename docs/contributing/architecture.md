@@ -4,7 +4,7 @@ One page: layers, dependency directions, and product boundaries after the final 
 
 ```mermaid
 flowchart LR
-    Git["Git repo"] --> Infra["infrastructure/ (git, extractors, SQLAlchemy/SQLite)"]
+    Git["Git repo"] --> Infra["infrastructure/ (SQLAlchemy/SQLite UoW)"]
     Infra --> App["application/ (Indexing, Advise, Audit, Gate, TestSelector, Verifier)"]
     Core["core/ (index, graph, snapshots, direction, hurdle, structure, local_model)"] --> Infra
     Core --> App
@@ -17,9 +17,9 @@ flowchart LR
 ```
 
 Dependencies point strictly inward: `interfaces -> application -> domain`; `infrastructure`
-implements ports from `domain.contracts` (`UnitOfWork`, `GitClient`, `AuditRule`,
-`LanguageExtractor`) and does not import `interfaces`. `domain/` is pure Python + Pydantic,
-with no disk, network, or SQL access.
+implements the `UnitOfWork` port from `domain.contracts` and does not import `interfaces`.
+`extractors/` holds language parsers selected by the indexing layer. `domain/` is pure
+Python + Pydantic, with no disk, network, or SQL access.
 
 ## Packages
 
@@ -33,8 +33,7 @@ with no disk, network, or SQL access.
   context pack, freshness, breaking API detection, plan comparison, agent loop, verifier,
   test selector, gate, and audit rules (`application/audit/`). Service facades receive a
   `UnitOfWork` factory; core advisory logic is dependency-injected and stays local-first.
-- **`git_advisor/infrastructure/`** — the SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`)
-  and the extractor registry.
+- **`git_advisor/infrastructure/`** — the SQLAlchemy UoW (SQLite WAL, `PRAGMA query_only`).
 - **`git_advisor/interfaces/`** — the Typer CLI (`main.py` + `query.py` + `install.py`),
   the MCP server (`BaseTool`/`ToolRegistry`, JSON Schema generated from Pydantic), and
   FastAPI (`create_app`, CSP/Origin middleware, OpenAPI `/docs`). The old `argparse` layer
@@ -71,7 +70,7 @@ the typed envelope and MCP server are imported from `domain.envelope` and `inter
 ## Tests
 
 - `tests/unit/` — domain and services on `InMemoryUoW` (< 1 s, no SQLAlchemy).
-- `tests/integration/` — SQLAlchemy UoW (commit/rollback/read-only) and extractor registry.
+- `tests/integration/` — SQLAlchemy UoW (commit/rollback/read-only).
 - `tests/contract/` — FastAPI OpenAPI and MCP JSON Schema generated from Pydantic.
 - `tests/test_*.py` — product end-to-end and regression checks (advise, audit,
   select-tests, gate, verifier, agent-loop, MCP hot-reload, viewer, indexing, `benchmarks/space_bridge.py`).
