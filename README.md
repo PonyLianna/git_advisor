@@ -220,7 +220,7 @@ git-advisor --db repo.sqlite benchmark-outcomes
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full unit test suite (143 tests, zero external services required)
+# Run the full unit test suite (159 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

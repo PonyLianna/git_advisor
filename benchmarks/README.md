@@ -2,7 +2,7 @@
 
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
-## 1. Unit & Integration Test Suite (Offline, 143 tests)
+## 1. Unit & Integration Test Suite (Offline, 159 tests)
 
 Verifies every core subsystem (`advise`, `LogCQRHurdle + ACI`, `HybridImpactRanker`, `optimize-structure`, `select-tests`, `verify-refactor`, `agent-loop`, `mcp-serve`, and the local viewer):
 

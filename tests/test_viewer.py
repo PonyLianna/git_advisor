@@ -69,7 +69,11 @@ class ViewerConnectionTests(unittest.TestCase):
                     self.assertEqual(index["source"], repo.as_uri())
                     self.assertEqual(len(index["revisions"]), 2)
                     graph = _call(viewer, "/api/graph")
-                    self.assertEqual({node["name"] for node in graph["nodes"]}, {".", "Example.java", "style.css"})
+                    graph_names = {node["name"] for node in graph["nodes"]}
+                    self.assertTrue({".", "Example.java", "style.css"}.issubset(graph_names))
+                    from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
+                    if UniversalTreeSitterExtractor().available():
+                        self.assertIn("Example", graph_names)
                     self.assertEqual({edge["relation"] for edge in graph["edges"]}, {"CONTAINS"})
                     self.assertEqual([node["name"] for node in graph["delta"]["added_nodes"]], ["style.css"])
                     with self.assertRaises(HTTPError) as removed:
