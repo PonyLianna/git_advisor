@@ -9,9 +9,10 @@ node_modules/
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
+*.sqlite.sha256
+frontend/dist/
 *.jepa.npz
 *.egg-info/
 /build/
 /dist/
 *.log
-dataset/

@@ -13,7 +13,7 @@ flowchart LR
     App --> API["interfaces/api (FastAPI, auto-OpenAPI)"]
     App --> MCP["interfaces/mcp (typed stdio JSON-RPC)"]
     App --> CLI["interfaces/cli (Typer + query + installer)"]
-    API --> Web["viewer/web (zero-build ES modules + local vendor)"]
+    API --> Web["viewer/web (built from frontend/ Vue 3 + TypeScript via pnpm)"]
 ```
 
 Dependencies point strictly inward: `interfaces -> application -> domain`; `infrastructure`
@@ -43,10 +43,12 @@ Python + Pydantic, with no disk, network, or SQL access.
   the MCP server (`BaseTool`/`ToolRegistry`, JSON Schema generated from Pydantic), and
   FastAPI (`create_app`, CSP/Origin middleware, OpenAPI `/docs`). The old `argparse` layer
   is not part of the distribution.
-- **`git_advisor/viewer/`** — the Uvicorn wrapper `Viewer`/`serve` bound to `127.0.0.1`
-  and the modular zero-build frontend (`web/index.html`, `web/styles`, `web/src`,
-  `web/vendor`). Legacy `/reuse` and `/planning` pages and their APIs were removed;
-  corresponding 404 responses are protected by an explicit guard list.
+- **`git_advisor/viewer/` & `frontend/`** — the Uvicorn wrapper `Viewer`/`serve` bound to
+  `127.0.0.1` serving the compiled Vue 3 + TypeScript + Pinia bundle in `viewer/web/`
+  (`index.html`, `favicon.svg`, `assets/*`). Frontend sources live in `frontend/` and are
+  managed with `pnpm` (`pnpm --dir frontend dev` for HMR, `pnpm --dir frontend build` to
+  typecheck and emit the self-contained bundle). Python users install only the built
+  static assets and need no Node.js at runtime.
 - **`git_advisor/core/`, `git_advisor/extractors/`** — shared primitives and parsers:
   `core/direction.py` (action tags/roles/similarity), `core/hurdle.py` (`TextHistory`),
   `core/structure_embedding.py`, `core/graph_actions.py` (`observed_call_cycles`),
@@ -88,4 +90,4 @@ the typed envelope and MCP server are imported from `domain.envelope` and `inter
   a temporary `git archive` checkout.
 - Response schema changes must be additive (`envelope`, `truncation`, etc.) so MCP clients
   and existing benchmarks do not break.
-- `viewer/web` requires no npm or build step; third-party assets live only locally in `vendor/`.
+- `viewer/web` is served as a self-contained static bundle built from `frontend/` via `pnpm`, so runtime installs require no Node.js or external CDN requests (strict `default-src 'self'` CSP).

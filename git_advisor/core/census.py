@@ -16,14 +16,15 @@ FIXTURE_DIRS = frozenset({
 })
 GENERATED_SUFFIXES = (
     "_pb2.py", "_pb2_grpc.py", "_pb2.pyi", ".pb.go", "_grpc.pb.go", "_mock.go", "_mocks.go",
-    ".generated.ts", ".generated.js", ".gen.ts", ".gen.js", ".min.js", ".pb.cc", ".pb.h",
-    ".g.cs", ".g.dart", ".freezed.dart", ".generated.rs",
+    ".generated.ts", ".generated.js", ".gen.ts", ".gen.js", ".min.js", ".min.css", ".bundle.js",
+    ".pb.cc", ".pb.h", ".g.cs", ".g.dart", ".freezed.dart", ".generated.rs",
 )
+GENERATED_DIRS = frozenset({".ipynb_checkpoints", "vendor", "third_party", "third-party"})
 TEST_DIRS = frozenset({"test", "tests", "testing", "__tests__", "spec", "specs"})
 LANGUAGE_BY_SUFFIX = {
     ".py": "python", ".pyi": "python",
     ".ts": "typescript", ".tsx": "typescript/tsx", ".js": "javascript", ".jsx": "javascript",
-    ".mjs": "javascript", ".cjs": "javascript",
+    ".mjs": "javascript", ".cjs": "javascript", ".vue": "vue",
     ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".cs": "csharp",
     ".go": "go", ".rs": "rust", ".rb": "ruby",
     ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".hpp": "cpp", ".hh": "cpp",
@@ -37,6 +38,7 @@ SCIP_TOOL_BY_LANGUAGE = {
     "typescript": "scip-typescript",
     "typescript/tsx": "scip-typescript",
     "javascript": "scip-typescript",
+    "vue": "scip-typescript",
     "java": "scip-java",
     "kotlin": "scip-kotlin",
     "csharp": "scip-dotnet",
@@ -93,10 +95,11 @@ def classify_file(rel_path: str) -> FileClassification:
         if folded in FIXTURE_DIRS:
             return FileClassification("fixture", f"fixture directory: {dir_part}", f"**/{dir_part}/**")
     for dir_part, folded in zip(dirs, folded_dirs, strict=True):
-        if folded == ".ipynb_checkpoints":
-            return FileClassification(
-                "generated", f"notebook checkpoint directory: {dir_part}", "**/.ipynb_checkpoints/**",
-            )
+        if folded in GENERATED_DIRS:
+            reason = "notebook checkpoint directory" if folded == ".ipynb_checkpoints" else "vendored/generated directory"
+            return FileClassification("generated", f"{reason}: {dir_part}", f"**/{dir_part}/**")
+    if "web" in folded_dirs and "assets" in folded_dirs and folded_dirs.index("web") + 1 == folded_dirs.index("assets"):
+        return FileClassification("generated", "built web assets directory", "**/web/assets/**")
     folded_name = name.casefold()
     for suffix in GENERATED_SUFFIXES:
         if folded_name.endswith(suffix.casefold()):

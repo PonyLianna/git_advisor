@@ -68,6 +68,11 @@ LANGUAGE_SPECS: dict[str, LanguageSpec] = {
                         ("method_definition",),
                         ("class_declaration", "interface_declaration", "type_alias_declaration"),
                         ("import_statement",), ("call_expression",), ("class_heritage",)),
+    "vue": LanguageSpec("typescript", (".vue",),
+                        ("function_declaration", "generator_function_declaration"),
+                        ("method_definition",),
+                        ("class_declaration", "interface_declaration", "type_alias_declaration"),
+                        ("import_statement",), ("call_expression",), ("class_heritage",)),
     "ruby": LanguageSpec("ruby", (".rb",), ("method",), ("singleton_method",),
                          ("class", "module"), ("call",), ("call",), ("superclass",),
                          ("require", "require_relative")),
@@ -123,6 +128,26 @@ EXTENSION_TO_LANGUAGE: dict[str, str] = {
     ext: lang for lang, spec in LANGUAGE_SPECS.items() for ext in spec.extensions
 }
 _IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*")
+_VUE_SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+
+
+def _extract_vue_script(data: bytes) -> tuple[bytes, str]:
+    """Extract `<script>` block(s) from a Vue SFC while preserving original 1-based line numbers."""
+    text = data.decode("utf-8", errors="replace")
+    parts: list[str] = []
+    cursor = 0
+    parser_name = "javascript"
+    for match in _VUE_SCRIPT_RE.finditer(text):
+        attrs = match.group(1) or ""
+        if re.search(r'\blang\s*=\s*["\']tsx["\']', attrs, re.IGNORECASE):
+            parser_name = "tsx"
+        elif re.search(r'\blang\s*=\s*["\']ts["\']', attrs, re.IGNORECASE) and parser_name != "tsx":
+            parser_name = "typescript"
+        prefix = text[cursor:match.start(2)]
+        parts.append("\n" * prefix.count("\n"))
+        parts.append(match.group(2))
+        cursor = match.end(2)
+    return "".join(parts).encode("utf-8"), parser_name
 _BASE_KEYWORDS = {
     "extends", "implements", "with", "public", "private", "protected", "abstract",
     "final", "sealed", "open", "static", "class", "interface", "struct", "superclass",
@@ -357,12 +382,19 @@ class UniversalTreeSitterExtractor:
             return {"language": self.language, "path": path, "symbols": [], "imports": [],
                     "calls": [], "inherits": [], "diagnostics": [], "available": False}
         spec = LANGUAGE_SPECS[lang]
-        parser = _parser_for(spec.parser)
+        parser_name = spec.parser
+        parse_bytes = data
+        if lang == "vue":
+            parse_bytes, parser_name = _extract_vue_script(data)
+            if not parse_bytes.strip():
+                return {"language": lang, "path": path, "symbols": [], "imports": [],
+                        "calls": [], "inherits": [], "diagnostics": [], "available": True}
+        parser = _parser_for(parser_name)
         if parser is None:
             return {"language": lang, "path": path, "symbols": [], "imports": [], "calls": [],
                     "inherits": [], "diagnostics": [], "available": False}
         try:
-            root = parser.parse(data).root_node
+            root = parser.parse(parse_bytes).root_node
         except Exception as error:
             return {"language": lang, "path": path, "symbols": [], "imports": [], "calls": [],
                     "inherits": [], "diagnostics": [{"path": path, "line": 1, "kind": "treesitter_error",
@@ -525,8 +557,8 @@ def _resolve_imports(path: str, module: str, all_paths: set[str], lang: str, rel
     base = posixpath.dirname(path)
     spec = LANGUAGE_SPECS.get(lang)
     allowed_extensions = set(spec.extensions) if spec else set(EXTENSION_TO_LANGUAGE)
-    if lang in {"typescript", "tsx"}:
-        allowed_extensions.update({".js", ".jsx", ".mjs", ".cjs"})
+    if lang in {"typescript", "tsx", "javascript", "vue"}:
+        allowed_extensions.update({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue"})
     extensions = sorted({ext for ext in EXTENSION_TO_LANGUAGE}, key=len, reverse=True)
     candidate_paths = sorted(p for p in all_paths if p != path and
                              PurePosixPath(p).suffix.casefold() in allowed_extensions)

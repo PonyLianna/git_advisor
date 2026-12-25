@@ -111,8 +111,11 @@ jobs:
 
           root = files("git_advisor")
           assert (root / "viewer/web/index.html").is_file()
+          assets = [p.name for p in (root / "viewer/web/assets").iterdir()]
+          assert any(name.endswith(".js") for name in assets), assets
+          assert any(name.endswith(".css") for name in assets), assets
           assert (root / "extractors/typescript_graph.cjs").is_file()
-          print("wheel smoke OK:", git_advisor.__file__)
+          print("wheel smoke OK:", git_advisor.__file__, f"({len(assets)} web assets)")
           PY
 
       - uses: actions/upload-artifact@v4

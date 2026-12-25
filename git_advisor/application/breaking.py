@@ -3,6 +3,7 @@
 import ast
 
 from git_advisor.application.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
+from git_advisor.core.census import classify_file
 from git_advisor.core.graph import Graph
 
 
@@ -80,6 +81,12 @@ def _signature_breaking(before: list[dict], after: list[dict]) -> tuple[bool, st
     return False, None
 
 
+def _is_api_tracked_path(path: str) -> bool:
+    if path.casefold().endswith(".ipynb"):
+        return False
+    return classify_file(path).role not in {"generated", "fixture"}
+
+
 def detect_breaking_api(before: Graph, after: Graph, *, before_sources: dict[str, str] | None = None,
                         after_sources: dict[str, str] | None = None) -> list[dict]:
     """Detect removed/renamed public symbols, changed signatures, endpoints, and ORM models.
@@ -89,9 +96,9 @@ def detect_breaking_api(before: Graph, after: Graph, *, before_sources: dict[str
     """
     issues: list[dict] = []
     before_nodes = {(node.path, node.kind, node.name): node for node in before.nodes.values()
-                    if not node.path.casefold().endswith(".ipynb")}
+                    if _is_api_tracked_path(node.path)}
     after_nodes = {(node.path, node.kind, node.name): node for node in after.nodes.values()
-                   if not node.path.casefold().endswith(".ipynb")}
+                   if _is_api_tracked_path(node.path)}
     added = [after_nodes[key] for key in sorted(after_nodes.keys() - before_nodes.keys())]
     removed = [before_nodes[key] for key in sorted(before_nodes.keys() - after_nodes.keys())]
     added_symbols = {(row.path, row.kind, row.name): row for row in added if row.kind in PUBLIC_SYMBOL_KINDS}

@@ -116,6 +116,18 @@ class BreakingApiTests(unittest.TestCase):
         self.assertEqual(private_ctor_changed, [])
         self.assertIn("run", function_signatures("def run(x, y=2):\n    pass\n"))
 
+    def test_generated_vendor_and_built_web_assets_are_ignored(self):
+        before = _graph([
+            ("file:vendor/chart.min.js", "file", "chart.min.js", "git_advisor/viewer/web/vendor/chart.min.js", 1),
+            ("fn:chart", "function", "Chart", "git_advisor/viewer/web/vendor/chart.min.js", 1),
+            ("file:assets/index.js", "file", "index-abc.js", "git_advisor/viewer/web/assets/index-abc.js", 1),
+            ("fn:bundle", "function", "mountApp", "git_advisor/viewer/web/assets/index-abc.js", 1),
+            ("file:gen_pb2.py", "file", "gen_pb2.py", "proto/gen_pb2.py", 1),
+            ("cls:Msg", "class", "Message", "proto/gen_pb2.py", 10),
+        ])
+        after = _graph([])
+        self.assertEqual(detect_breaking_api(before, after), [])
+
 
 class GateTests(unittest.TestCase):
     def setUp(self):

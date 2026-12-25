@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from pathlib import Path
 from threading import Lock, Thread
 from typing import Any
@@ -50,6 +51,16 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
         "job": {"status": "idle"},
     }
     lock = Lock()
+    graph_cache: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+    graph_cache_max = 32
+
+    def db_version_key() -> tuple[str, int, int]:
+        db = state["database"]
+        try:
+            st = db.stat()
+            return (str(db), int(st.st_mtime_ns), int(st.st_size))
+        except OSError:
+            return (str(db), 0, 0)
 
     def make_uow(read: bool = True):
         return SqlAlchemyUoW(state["database"], read_only=read)
@@ -178,6 +189,13 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
               compare_from: str | None = None) -> dict:
         from git_advisor.core.graph import graph_delta
 
+        cache_key = (*db_version_key(), revision or "", scope or "", int(hops), compare_from or "")
+        with lock:
+            cached = graph_cache.get(cache_key)
+            if cached is not None:
+                graph_cache.move_to_end(cache_key)
+                return cached
+
         with make_uow(read=True) as uow:
             index = uow.index
             row = index.find(revision)
@@ -193,12 +211,18 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
                 previous = index.graph(previous_row, scope, hops) if previous_row is not None else None
                 base_sha = previous_row["sha"] if previous_row is not None else None
                 delta = graph_delta(previous, current) if previous is not None else None
-        return {
+        payload = {
             "revision": row["sha"],
             "compare_from": base_sha,
             "scope": scope,
             "delta": delta,
         } | current.as_record()
+        with lock:
+            graph_cache[cache_key] = payload
+            graph_cache.move_to_end(cache_key)
+            while len(graph_cache) > graph_cache_max:
+                graph_cache.popitem(last=False)
+        return payload
 
     @app.get("/api/embedding-map")
     def embedding_map(max_points: int = Query(default=200, ge=2, le=500)) -> dict:

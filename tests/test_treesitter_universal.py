@@ -134,10 +134,29 @@ class UniversalExtractionTests(unittest.TestCase):
         self.assertEqual(facts["inherits"][0]["base"], "Base")
         self.assertIn(("main", "hello"), {(c["caller"], c["callee"]) for c in facts["calls"]})
 
+    def test_vue_sfc_extracts_typescript_script_block_with_line_numbers(self):
+        facts = self.extractor.extract({
+            "path": "frontend/src/App.vue",
+            "text": (
+                "<template>\n  <div>hello</div>\n</template>\n\n"
+                "<script setup lang=\"ts\">\n"
+                "import { helper } from \"./util\";\n"
+                "function greet(name: string) {\n"
+                "  return helper(name);\n"
+                "}\n"
+                "</script>\n"
+            ),
+        })
+        self.assertEqual(facts["language"], "vue")
+        sym = next(s for s in facts["symbols"] if s["name"] == "greet")
+        self.assertEqual(sym["line"], 7)
+        self.assertEqual(facts["imports"][0]["module"], "./util")
+        self.assertIn(("greet", "helper"), {(c["caller"], c["callee"]) for c in facts["calls"]})
+
     def test_polyglot_paths_route_to_universal_extractor(self):
         extractor = UniversalTreeSitterExtractor()
         for path in ("src/main.go", "src/lib.rs", "src/Main.java", "web/app.js",
-                     "app/Main.cs", "lib/task.rb"):
+                     "app/Main.cs", "lib/task.rb", "frontend/src/App.vue"):
             self.assertTrue(extractor.supports(path))
         self.assertEqual(extractor.extract({
             "path": "src/main.go", "text": "package main\nfunc main() {}\n",
