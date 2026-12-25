@@ -26,9 +26,9 @@ def resolve_database(explicit: Path | None, command: str, repo: str | None = Non
     if explicit is not None:
         return explicit
     local = Path(".git-advisor.sqlite")
-    if local.is_file():
+    if local.is_file() and (not repo or Path(repo).expanduser().resolve() == Path.cwd().resolve()):
         return local
-    target = repo if command == "index" and repo else "."
+    target = repo if command in {"index", "sync"} and repo else "."
     if str(target).startswith("file://"):
         from git_advisor.core.source import file_uri_path
 

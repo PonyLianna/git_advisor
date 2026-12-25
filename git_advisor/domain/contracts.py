@@ -128,6 +128,10 @@ class ExploreQuery(QueryModel):
 class OptimizeQuery(QueryModel):
     revision: str | None = None
     scope: str = "."
+    scopes: list[str] = Field(default_factory=list, description="Optional list of repository-relative scopes to audit in one call.")
+    exclude: list[str] = Field(default_factory=list, description="Optional glob/directory patterns to exclude from audit candidates.")
+    frozen_paths: list[str] = Field(default_factory=list, description="Optional frozen/archive paths whose clones are flagged instead of retired.")
+    profile: str | None = Field(default=None, description="Optional static perf rulepack profile (e.g. 'perf', 'pytorch', or 'off').")
     limit: int = Field(default=10, ge=1, le=30)
     llm_context: bool = False
 

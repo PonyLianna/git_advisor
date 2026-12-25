@@ -6,6 +6,8 @@ from git_advisor.application.audit.clones import detect_duplicates
 from git_advisor.application.audit.cycles import detect_cycles
 from git_advisor.application.audit.dead_code import detect_dead_code
 from git_advisor.application.audit.misplacement import detect_misplacements
+from git_advisor.application.audit.rules.clone_drift import CloneDriftRule
+from git_advisor.application.audit.rules.perf import PerfRule
 
 
 class CloneRule:
@@ -48,4 +50,4 @@ class TopologyRule:
 
 
 def default_rules() -> list:
-    return [CloneRule(), DeadCodeRule(), CycleRule(), MisplacementRule(), TopologyRule()]
+    return [CloneRule(), CloneDriftRule(), DeadCodeRule(), CycleRule(), MisplacementRule(), PerfRule(), TopologyRule()]

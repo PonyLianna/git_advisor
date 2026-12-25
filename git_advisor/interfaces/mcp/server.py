@@ -26,12 +26,12 @@ INSTRUCTIONS = (
     "Start code navigation with git_advisor_explore (symbol, file:symbol, or natural query) for "
     "numbered definitions, 1-2 hop callers/callees, blast radius, and test hints. Use "
     "git_advisor_advise before broad Read/Grep for ranked affected files and compact context. "
-    "Tools accept optional `database`; call git_advisor_list_indexes to discover local indexes. "
+    "Tools accept optional `database`; call git_advisor_list_indexes (scans ~/.git-advisor/indexes "
+    "and cwd, accepts repo_path) or git_advisor_sync to create/update an index without shell. "
     "Use git_advisor_select_tests for minimal regression tests, git_advisor_gate before commits, "
-    "and git_advisor_optimize_structure for clones/dead code/moves/cycles. Verify edits in "
+    "and git_advisor_optimize_structure (supports scopes/exclude/frozen_paths/profile) for clones/dead code/moves/cycles/perf. Verify edits in "
     "git_advisor_verify_refactor or git_advisor_agent_loop; only CERTIFIED_SAFE edits may be applied. "
-    "For cross-repo blast radius pass `databases` or `workspace`. On not_indexed run "
-    "`git-advisor index <repo>`; treat stale freshness or coverage warnings as missing evidence."
+    "For cross-repo blast radius pass `databases` or `workspace`. Treat stale freshness or coverage warnings as missing evidence."
 )
 
 

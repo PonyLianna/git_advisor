@@ -356,7 +356,9 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
     @app.post("/api/optimize-structure")
     def optimize_structure(body: OptimizeRequest) -> dict:
         result = AuditService(make_uow).optimize(
-            revision=body.revision, scope=body.scope, horizon=body.horizon, limit=body.limit,
+            revision=body.revision, scope=body.scope, scopes=tuple(body.scopes),
+            exclude=tuple(body.exclude), frozen_paths=tuple(body.frozen_paths),
+            profile=body.profile, horizon=body.horizon, limit=body.limit,
             include_llm_context=body.llm_context,
         )
         return result["llm_context"] if body.llm_context else result

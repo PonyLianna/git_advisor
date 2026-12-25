@@ -237,7 +237,7 @@ class AgentLoopAndMcpTests(unittest.TestCase):
         self.assertEqual(
             tool_names,
             [
-                "git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
+                "git_advisor_list_indexes", "git_advisor_sync", "git_advisor_advise", "git_advisor_explore",
                 "git_advisor_optimize_structure", "git_advisor_select_tests", "git_advisor_gate",
                 "git_advisor_verify_refactor", "git_advisor_agent_loop",
             ],

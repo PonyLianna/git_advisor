@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 import json
 from pathlib import Path, PurePosixPath
+import re
 
 from git_advisor.core.git import Repository
 
@@ -153,7 +154,67 @@ def load_config(repo_dir: Path) -> dict:
     excludes = data.get("exclude", [])
     if not isinstance(excludes, list) or not all(isinstance(item, str) for item in excludes):
         raise ValueError(f"{CONFIG_NAME} 'exclude' must be an array of strings.")
-    return {"exclude": [item.strip() for item in excludes if item.strip()]}
+    frozen_raw = data.get("frozen", data.get("frozen_paths", []))
+    if not isinstance(frozen_raw, list) or not all(isinstance(item, str) for item in frozen_raw):
+        raise ValueError(f"{CONFIG_NAME} 'frozen' must be an array of strings.")
+    out: dict = {"exclude": [item.strip() for item in excludes if item.strip()]}
+    frozen = [item.strip() for item in frozen_raw if item.strip()]
+    if frozen:
+        out["frozen"] = frozen
+    return out
+
+
+_SHA256_RE = re.compile(r"\b[0-9a-f]{64}\b", re.IGNORECASE)
+_PY_PATH_RE = re.compile(r"[A-Za-z0-9_./-]+\.py\b")
+
+
+def detect_pinned_frozen_paths(
+    all_paths: list[str] | set[str],
+    *,
+    repo_dir: Path | None = None,
+    explicit_frozen: tuple[str, ...] = (),
+) -> set[str]:
+    """Detect frozen/archive paths from explicit patterns, `.git-advisor.json`, and SHA-256 validation manifests."""
+    patterns: list[str] = [p for p in explicit_frozen if p and p.strip()]
+    if repo_dir is not None and repo_dir.is_dir():
+        try:
+            cfg = load_config(repo_dir)
+            patterns.extend(cfg.get("frozen", []))
+        except ValueError:
+            pass
+
+    norm_paths = {_norm(p) for p in all_paths}
+    frozen: set[str] = set()
+    if patterns:
+        for path in norm_paths:
+            if is_excluded(path, patterns):
+                frozen.add(path)
+
+    if repo_dir is not None and repo_dir.is_dir():
+        manifest_candidates: list[Path] = []
+        for rel in ("DOCS_VALIDATION.md", "docs/DOCS_VALIDATION.md"):
+            cand = repo_dir / rel
+            if cand.is_file():
+                manifest_candidates.append(cand)
+        for folder, glob_pat in (("reports", "*.md"), ("benchmarks/sealed", "*.json")):
+            sub = repo_dir / folder
+            if sub.is_dir():
+                manifest_candidates.extend(sorted(sub.glob(glob_pat))[:20])
+        for manifest in manifest_candidates:
+            try:
+                text = manifest.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if not _SHA256_RE.search(text):
+                continue
+            for line in text.splitlines():
+                if not _SHA256_RE.search(line):
+                    continue
+                for match in _PY_PATH_RE.findall(line):
+                    cand_norm = _norm(match)
+                    if cand_norm in norm_paths:
+                        frozen.add(cand_norm)
+    return frozen
 
 
 def write_config(repo_dir: Path, excludes: list[str]) -> Path:

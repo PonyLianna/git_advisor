@@ -536,8 +536,31 @@ def _detect_command(argv: list[str]) -> str | None:
     return None
 
 
+def _hoist_db_option(argv: list[str]) -> list[str]:
+    """Allow `--db <path>` or `--db=<path>` both before and after any subcommand."""
+    hoisted: list[str] = []
+    rest: list[str] = []
+    i = 0
+    while i < len(argv):
+        token = argv[i]
+        if token == "--":
+            rest.extend(argv[i:])
+            break
+        if token == "--db" and i + 1 < len(argv):
+            hoisted.extend([token, argv[i + 1]])
+            i += 2
+            continue
+        if token.startswith("--db="):
+            hoisted.append(token)
+            i += 1
+            continue
+        rest.append(token)
+        i += 1
+    return hoisted + rest
+
+
 def run(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = _hoist_db_option(list(sys.argv[1:] if argv is None else argv))
     command = _detect_command(args)
     if command is not None and command not in PRODUCT_COMMANDS:
         print(f"git_advisor: unknown command {command!r}", file=sys.stderr)

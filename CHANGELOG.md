@@ -20,6 +20,11 @@ All notable changes to `git-advisor` are documented in this file.
 - **Vue SFC Parsing & Generated-Asset Breaking-API Guard:**
   - Added `.vue` Single-File Component `<script>` / `<script setup lang="ts">` extraction (with 1:1 line-number preservation and `.vue` import resolution) in `UniversalTreeSitterExtractor`.
   - Classified `vendor/`, `third_party/`, `**/web/assets/**`, and `*.min.js`/`*.bundle.js` as `generated` in `census.py` and excluded generated/fixture files from `breaking_api` false positives.
+- **MCP Cold-Start DX, Multi-Scope/Frozen Audit, Contract Drift, Perf Rulepack & Lineage Parity Tests:**
+  - `git_advisor_list_indexes` now scans `~/.git-advisor/indexes` (`cache_dir()`) by default alongside `root_dir`/`cwd` and supports `repo_path` for instant index matching.
+  - Added 9th MCP tool `git_advisor_sync` (disabled under `--read-only`) to create or incrementally sync indexes without dropping to shell; CLI now accepts `--db` both before and after any subcommand.
+  - `optimize_structure` supports `scopes` (multi-scope single call), `exclude`, `frozen_paths` (plus `.git-advisor.json` `"frozen"` and automatic SHA-256 pin detection in `DOCS_VALIDATION.md`/`reports/*.md`/`benchmarks/sealed/*.json` tagged as `frozen_archive`), `CloneDriftRule` compact AST contract diffs on near-clones (`0.65 <= sim < 0.99`), and `PerfRule` static Python/PyTorch hotspot detection (`process_pool_in_function`, `torch_cat_in_loop`, `gpu_cpu_sync_in_hot_path`, `uncached_torch_compile`).
+  - `select_tests` adds `lineage_parity_tests` to automatically transfer oracle tests from AST-clone donor modules to refactored clones.
 - **Warm MCP Sub-50ms Caching:**
   - Cached `Index.settings`, `file_corpus`/BM25, and mtime/ref-keyed `freshness` (including symbolic ref SHA tracking for `amend` / `reset --soft`).
 - **README Animated Demo:**

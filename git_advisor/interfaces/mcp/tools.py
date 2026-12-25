@@ -30,8 +30,19 @@ class IndexedArgs(ToolArgs):
 
 
 class ListIndexesArgs(ToolArgs):
-    root_dir: str | None = Field(default=None, description="Directory to scan for .sqlite indexes (defaults to the configured database's directory).")
+    root_dir: str | None = Field(default=None, description="Directory to scan for .sqlite indexes (defaults to configured database dir, cwd, and ~/.git-advisor/indexes).")
+    repo_path: str | None = Field(default=None, description="Optional repository path to match an existing SQLite index immediately.")
     limit: int = Field(default=20, ge=1, le=50)
+
+
+class SyncIndexArgs(ToolArgs):
+    repo_path: str = Field(min_length=1, description="Local path or Git URL of the repository to index or incrementally sync.")
+    database: str | None = Field(default=None, description="Optional target .sqlite path (defaults to <repo>/.git-advisor.sqlite if present, else ~/.git-advisor/indexes/<slug>.sqlite).")
+    ref: str = Field(default="HEAD", description="Git ref to index or sync.")
+    limit: int | None = Field(default=None, ge=1, description="Optional maximum commit count for initial indexing.")
+    paths: list[str] = Field(default_factory=list, description="Optional repository-relative path prefixes to index.")
+    exclude: list[str] = Field(default_factory=list, description="Optional exclude globs.")
+    scip: str | None = Field(default=None, description="Optional SCIP index file for compiler-verified overlay edges.")
 
 
 class AdviseArgs(IndexedArgs, AdviseQuery):
@@ -101,15 +112,15 @@ def _resolve_db(args: ToolArgs, context: ToolContext) -> Path:
         raise RecoverableToolGuidance(
             "missing_database",
             "No default --db configured; pass `database` pointing to a git_advisor .sqlite index.",
-            "Call git_advisor_list_indexes with root_dir (defaults to cwd) to discover .sqlite indexes, "
-            "then retry this tool with database=<path>. If none exist, run `git-advisor index <repo>`.",
+            "Call git_advisor_list_indexes (scans ~/.git-advisor/indexes and cwd; pass repo_path for instant match) "
+            "or call git_advisor_sync with repo_path to build/update an index, then retry with database=<path>.",
         )
     if not db.is_file():
         raise RecoverableToolGuidance(
             "not_indexed",
             f"SQLite index not found: {db}",
-            "Run `git-advisor --db <path> index <repo>` first, or pass database from "
-            "git_advisor_list_indexes.",
+            "Call git_advisor_sync with repo_path (or run `git-advisor index <repo> --db <path>`), "
+            "or pass database from git_advisor_list_indexes.",
         )
     return db
 
@@ -186,27 +197,114 @@ class IndexedTool(BaseTool[IA], ABC):
 
 class ListIndexesTool(BaseTool[ListIndexesArgs]):
     name = "git_advisor_list_indexes"
-    description = "List available git_advisor SQLite indexes under a directory (with repo source, snapshot count, and tip SHA) so you can pass any index to the other tools via `database`."
+    description = "List available git_advisor SQLite indexes (scanning root_dir, default db dir, cwd, and ~/.git-advisor/indexes) with optional repo_path lookup."
     input_model = ListIndexesArgs
 
     def execute(self, args: ListIndexesArgs, context: ToolContext) -> dict:
-        if args.root_dir:
-            root = Path(args.root_dir).resolve()
-        elif context.database is not None and context.database.is_file():
-            root = context.database.parent.resolve()
-        else:
-            root = Path(".").resolve()
-        if not root.is_dir():
-            raise ValueError(f"Directory not found: {root}")
         from git_advisor.application.federation import list_workspace_indexes
+        from git_advisor.core.index_cache import cache_dir, cache_path
 
-        found = list_workspace_indexes(root, limit=args.limit)
+        scan_dirs: list[Path] = []
+        if args.root_dir:
+            root = Path(args.root_dir).expanduser().resolve()
+            if not root.is_dir():
+                raise ValueError(f"Directory not found: {root}")
+            scan_dirs.append(root)
+        else:
+            if context.database is not None and context.database.is_file():
+                scan_dirs.append(context.database.parent.resolve())
+            cwd = Path(".").resolve()
+            if cwd.is_dir() and cwd not in scan_dirs:
+                scan_dirs.append(cwd)
+            cached_root = cache_dir().expanduser()
+            if cached_root.is_dir():
+                resolved_cache = cached_root.resolve()
+                if resolved_cache not in scan_dirs:
+                    scan_dirs.append(resolved_cache)
+
+        if args.repo_path:
+            repo_dir = Path(args.repo_path).expanduser()
+            if repo_dir.is_dir():
+                resolved_repo = repo_dir.resolve()
+                if resolved_repo not in scan_dirs:
+                    scan_dirs.insert(0, resolved_repo)
+
+        seen_db: set[str] = set()
+        found: list[dict] = []
+        for directory in scan_dirs:
+            for item in list_workspace_indexes(directory, limit=args.limit):
+                db_key = str(Path(item["database"]).resolve())
+                if db_key in seen_db:
+                    continue
+                seen_db.add(db_key)
+                found.append(item)
+                if len(found) >= args.limit:
+                    break
+            if len(found) >= args.limit:
+                break
+
+        matched_database: str | None = None
+        if args.repo_path:
+            target_repo = Path(args.repo_path).expanduser().resolve()
+            target_norm = str(target_repo).replace("\\", "/").casefold()
+            expected_cache = str(cache_path(target_repo).resolve()).casefold()
+            local_db = target_repo / ".git-advisor.sqlite"
+            for item in found:
+                db_resolved = str(Path(item["database"]).resolve()).casefold()
+                src = str(item.get("source") or "").replace("\\", "/").casefold()
+                if (
+                    db_resolved == expected_cache
+                    or (local_db.is_file() and db_resolved == str(local_db.resolve()).casefold())
+                    or src == target_norm
+                    or src.endswith("/" + target_repo.name.casefold())
+                ):
+                    matched_database = item["database"]
+                    break
+
         return {
-            "root_dir": str(root),
+            "root_dir": str(scan_dirs[0]) if scan_dirs else str(Path(".").resolve()),
+            "searched_dirs": [str(d) for d in scan_dirs],
             "default_database": str(context.database.resolve()) if context.database and context.database.is_file() else None,
+            "matched_database": matched_database,
             "count": len(found),
             "indexes": found,
         }
+
+
+class SyncIndexTool(BaseTool[SyncIndexArgs]):
+    name = "git_advisor_sync"
+    description = "Ensure a local SQLite index exists and is synced to HEAD (creates or incrementally syncs in ~/.git-advisor/indexes/ or explicit database path) without shell commands."
+    input_model = SyncIndexArgs
+    read_only = False
+
+    def execute(self, args: SyncIndexArgs, context: ToolContext) -> dict:
+        from git_advisor.application.indexing import IndexingService
+        from git_advisor.core.index_cache import cache_path
+
+        repo_raw = args.repo_path.strip()
+        repo_path = Path(repo_raw).expanduser()
+        if args.database:
+            db = Path(args.database).expanduser().resolve()
+        elif repo_path.is_dir() and (repo_path / ".git-advisor.sqlite").is_file():
+            db = (repo_path / ".git-advisor.sqlite").resolve()
+        elif repo_path.exists():
+            db = cache_path(repo_path).resolve()
+        else:
+            db = cache_path(Path.cwd()).resolve()
+        db.parent.mkdir(parents=True, exist_ok=True)
+        scip_path = Path(args.scip).expanduser().resolve() if args.scip else None
+        service = IndexingService(lambda: SqlAlchemyUoW(db, read_only=False))
+        if db.is_file():
+            try:
+                synced = service.sync(db, repo_raw, ref=args.ref, scip=scip_path)
+                return synced | {"database": str(db), "mode": "sync", "freshness": "current"}
+            except ValueError:
+                pass
+        indexed = service.index(
+            repo_raw, ref=args.ref, limit=args.limit, paths=tuple(args.paths),
+            excludes=tuple(args.exclude), scip=scip_path, database=db,
+        )
+        return indexed | {"database": str(db), "mode": "index", "freshness": "current"}
 
 
 class AdviseTool(IndexedTool[AdviseArgs]):
@@ -250,7 +348,9 @@ class OptimizeStructureTool(IndexedTool[OptimizeStructureArgs]):
         from git_advisor.application.audit.service import AuditService
 
         result = AuditService(uow_factory).optimize(
-            revision=args.revision, scope=scope, limit=args.limit, include_llm_context=args.llm_context,
+            revision=args.revision, scope=scope, scopes=tuple(args.scopes),
+            exclude=tuple(args.exclude), frozen_paths=tuple(args.frozen_paths),
+            profile=args.profile, limit=args.limit, include_llm_context=args.llm_context,
         )
         return result["llm_context"] if args.llm_context else result
 
@@ -328,8 +428,8 @@ class ToolRegistry:
     def __init__(self, tools: list[BaseTool] | None = None):
         self._tools: dict[str, BaseTool] = {}
         for tool in tools or [
-            ListIndexesTool(), AdviseTool(), ExploreTool(), OptimizeStructureTool(), SelectTestsTool(),
-            GateTool(), VerifyRefactorTool(), AgentLoopTool(),
+            ListIndexesTool(), SyncIndexTool(), AdviseTool(), ExploreTool(), OptimizeStructureTool(),
+            SelectTestsTool(), GateTool(), VerifyRefactorTool(), AgentLoopTool(),
         ]:
             self.register(tool)
 

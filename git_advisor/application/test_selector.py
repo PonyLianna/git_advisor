@@ -15,7 +15,7 @@ from git_advisor.core.index import Index, index_identity
 from git_advisor.domain.normalization import repo_path
 from git_advisor.domain.normalization import words
 from git_advisor.core.snapshots import json_sha256
-from git_advisor.application.audit import _load_repo_sources, optimize_structure
+from git_advisor.application.audit import _ast_shingles, _load_repo_sources, _norm_ast_tokens, optimize_structure
 
 
 SCHEMA = "test-selection-v1"
@@ -218,6 +218,109 @@ def _reverse_dependents_1hop(graph: Graph, touched_files: set[str]) -> tuple[set
     return direct_tests, rev1
 
 
+def _module_shingles(text: str) -> list[set[tuple[str, ...]]]:
+    """Extract normalized 4-shingle sets for substantial functions in a Python file."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    sets: list[set[tuple[str, ...]]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("test_"):
+            stmts = sum(1 for ch in ast.walk(node) if isinstance(ch, ast.stmt))
+            if stmts < 4:
+                continue
+            shingles = _ast_shingles(_norm_ast_tokens(node), 4)
+            if len(shingles) >= 6:
+                sets.append(shingles)
+    return sets
+
+
+def _find_clone_lineage_parity_tests(
+    touched_set: set[str],
+    raw_sources: dict[str, str],
+    test_sources: dict[str, str],
+    already_selected: set[str],
+    *,
+    min_sim: float = 0.60,
+    limit: int = 5,
+) -> list[dict]:
+    """Transfer oracle tests from AST-clone donor modules to newly refactored clone targets."""
+    if not touched_set or not raw_sources or not test_sources:
+        return []
+    touched_shingles: dict[str, list[set[tuple[str, ...]]]] = {}
+    for path in sorted(touched_set):
+        src = raw_sources.get(path)
+        if src and path.endswith(".py"):
+            sh = _module_shingles(src)
+            if sh:
+                touched_shingles[path] = sh
+    if not touched_shingles:
+        return []
+
+    donors: list[tuple[float, str, str]] = []
+    for cand_path, cand_src in sorted(raw_sources.items()):
+        if cand_path in touched_set or not cand_path.endswith(".py") or cand_path in test_sources:
+            continue
+        if is_runnable_test_file(cand_path, cand_src):
+            continue
+        cand_shingles = _module_shingles(cand_src)
+        if not cand_shingles:
+            continue
+        best_sim = 0.0
+        best_target = ""
+        for target_path, target_sets in touched_shingles.items():
+            for a in target_sets:
+                for b in cand_shingles:
+                    union = a | b
+                    if not union:
+                        continue
+                    sim = len(a & b) / len(union)
+                    if sim > best_sim:
+                        best_sim = sim
+                        best_target = target_path
+        if best_sim >= min_sim:
+            donors.append((best_sim, cand_path, best_target))
+    if not donors:
+        return []
+
+    donors.sort(key=lambda row: (-row[0], row[1]))
+    parity_hits: dict[str, dict] = {}
+    for sim, donor_path, target_path in donors[:6]:
+        donor_mods = _module_dotted_candidates(donor_path)
+        donor_stem = _clean_stem(donor_path)
+        for tpath, text in sorted(test_sources.items()):
+            if tpath in already_selected:
+                continue
+            imports, _, _, _ = _extract_test_ast_signals(text)
+            t_stem = _clean_stem(tpath)
+            matched = False
+            reason = ""
+            if donor_mods and any(
+                imp == mod or imp.startswith(mod + ".") or mod.startswith(imp + ".")
+                for imp in imports for mod in donor_mods
+            ):
+                matched = True
+                reason = f"donor_ast_import:{donor_path}"
+            elif donor_stem and len(donor_stem) >= 5 and donor_stem not in GENERIC_STEMS and (
+                t_stem == donor_stem or donor_stem in t_stem
+            ):
+                matched = True
+                reason = f"donor_stem_match:{donor_path}"
+            if matched:
+                prev = parity_hits.get(tpath)
+                if prev is None or sim > prev["similarity"]:
+                    parity_hits[tpath] = {
+                        "path": tpath,
+                        "donor": donor_path,
+                        "touched_clone": target_path,
+                        "similarity": round(sim, 4),
+                        "reasons": [f"clone_lineage_parity(sim={sim:.2f})", reason],
+                    }
+    ranked = sorted(parity_hits.values(), key=lambda row: (-row["similarity"], row["path"]))
+    return ranked[:limit]
+
+
 def build_test_command(selected_paths: list[str], *, worktree: Path | None = None,
                        prefer_pytest: bool | None = None) -> list[str]:
     """Construct a safe argv test command (`shell=False`) for `selected_paths`."""
@@ -393,6 +496,9 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
     prefer_pytest = (pytest_votes > 0) if test_sources else None
     clean_selected = [{k: v for k, v in r.items() if k != "_uses_pytest"} for r in selected]
     selected_paths = [r["path"] for r in clean_selected]
+    lineage_parity = _find_clone_lineage_parity_tests(
+        touched_set, raw_sources, test_sources, set(selected_paths), limit=limit,
+    )
     total_tests = len(all_test_paths)
     reduction_pct = round(100.0 * (1.0 - len(selected_paths) / total_tests), 1) if total_tests > 0 else 0.0
     rec_cmd = build_test_command(selected_paths, worktree=worktree, prefer_pytest=prefer_pytest)
@@ -410,6 +516,7 @@ def select_tests(index: Index, *, touched_files: list[str] | tuple[str, ...] = (
         "selected_count": len(clean_selected),
         "suite_reduction_pct": reduction_pct,
         "selected_tests": clean_selected,
+        "lineage_parity_tests": lineage_parity,
         "recommended_command": rec_cmd,
     }
     if clean_selected:

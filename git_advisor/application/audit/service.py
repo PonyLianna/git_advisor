@@ -49,8 +49,11 @@ class AuditService(DomainService):
             )
             return {rule.kind: list(rule.analyze(context)) for rule in self.rules}
 
-    def optimize(self, *, revision: str | None = None, scope: str = ".", horizon: int = 10,
-                 limit: int = 10, include_llm_context: bool = False) -> dict[str, Any]:
+    def optimize(self, *, revision: str | None = None, scope: str = ".",
+                 scopes: tuple[str, ...] = (), exclude: tuple[str, ...] = (),
+                 frozen_paths: tuple[str, ...] = (), profile: str | None = None,
+                 horizon: int = 10, limit: int = 10,
+                 include_llm_context: bool = False) -> dict[str, Any]:
         from git_advisor.application.audit import optimize_structure
 
         with self.uow_factory() as uow:
@@ -58,6 +61,10 @@ class AuditService(DomainService):
                 uow.index,  # type: ignore[arg-type]
                 revision=revision,
                 scope=scope,
+                scopes=scopes,
+                exclude=exclude,
+                frozen_paths=frozen_paths,
+                profile=profile,
                 horizon=horizon,
                 limit=limit,
                 include_llm_context=include_llm_context,

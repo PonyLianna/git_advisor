@@ -63,10 +63,12 @@ class InterfaceContractTests(unittest.TestCase):
                                  "git_advisor_explore", "git_advisor_optimize_structure",
                                  "git_advisor_select_tests", "git_advisor_gate"])
         full = McpServer(None, preset="full", read_only=False)
-        self.assertEqual(len(full.tools()), 8)
+        self.assertEqual(len(full.tools()), 9)
         minimal = McpServer(None, preset="minimal", read_only=False)
         self.assertIn("git_advisor_explore", [tool["name"] for tool in minimal.tools()])
-        self.assertFalse({tool["name"]: tool["annotations"]["readOnlyHint"] for tool in full.tools()}["git_advisor_verify_refactor"])
+        ro_map = {tool["name"]: tool["annotations"]["readOnlyHint"] for tool in full.tools()}
+        self.assertFalse(ro_map["git_advisor_verify_refactor"])
+        self.assertFalse(ro_map["git_advisor_sync"])
 
 
 if __name__ == "__main__":
