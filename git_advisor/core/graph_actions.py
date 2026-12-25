@@ -1,7 +1,9 @@
 """Observed graph-call cycle detection used by the causal outcomes miner."""
 
-from collections import defaultdict, deque
+from collections import defaultdict
 from dataclasses import asdict, dataclass
+
+import networkx as nx
 
 from git_advisor.core.graph import Graph, Node
 
@@ -32,26 +34,21 @@ def observed_call_cycles(before: Graph, after: Graph) -> list[dict]:
 
 
 def call_cycles(links: dict, added_pairs: list) -> list[dict]:
+    directed = nx.DiGraph()
+    for src, targets in links.items():
+        for dst in targets:
+            directed.add_edge(src, dst)
     warnings, seen = [], set()
     for source, target in added_pairs:
-        parents = {target: None}
-        queue = deque([target])
-        while queue and source not in parents:
-            current = queue.popleft()
-            for neighbor in links.get(current, {}):
-                if neighbor not in parents:
-                    parents[neighbor] = current
-                    queue.append(neighbor)
-        if source not in parents:
+        if target not in directed or source not in directed:
             continue
-        path = [(source, target)]
-        cursor = source
-        while parents[cursor] is not None:
-            previous = parents[cursor]
-            path.append((previous, cursor))
-            cursor = previous
-        signature = frozenset(path)
+        try:
+            nodes = nx.shortest_path(directed, target, source)
+        except nx.NetworkXNoPath:
+            continue
+        edges = [*zip(nodes, nodes[1:]), (source, target)]
+        signature = frozenset(edges)
         if signature not in seen:
             seen.add(signature)
-            warnings.append({"kind": "new_call_cycle", "calls": [links[left][right] for left, right in reversed(path)]})
+            warnings.append({"kind": "new_call_cycle", "calls": [links[u][v] for u, v in edges]})
     return warnings

@@ -24,7 +24,7 @@ def _local_repo_path(index) -> Path | None:
             continue
         local_uri = file_uri_path(str(raw))
         candidate = Path(local_uri if local_uri is not None else str(raw)).expanduser()
-        if candidate.exists():
+        if candidate.is_dir():
             return candidate
     return None
 

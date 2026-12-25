@@ -12,12 +12,11 @@ from typing import Any
 from git_advisor.application.budget import BudgetUnit, fit_units, sanitize_secrets
 from git_advisor.application.context_pack import estimate_tokens
 from git_advisor.application.federation import cross_repo_impact
-from git_advisor.application.freshness import check_index_freshness, read_sources
+from git_advisor.application.freshness import _local_repo_path, check_index_freshness, read_sources
 from git_advisor.core.dependency_paths import adjacency, distances_and_paths
 from git_advisor.core.graph import Graph, Node
-from git_advisor.core.index import Index, index_identity
+from git_advisor.core.index import Index
 from git_advisor.core.snapshots import json_sha256
-from git_advisor.core.source import file_uri_path
 from git_advisor.domain.contracts import ExploreQuery
 from git_advisor.domain.envelope import build_envelope
 from git_advisor.domain.notebook import is_notebook_path, parse_notebook, render_virtual_snippet
@@ -138,18 +137,6 @@ def _find_targets(graph: Graph, *, query: str, symbol: str | None, file: str | N
     ranked = [(score, node) for score, node in scored if score > 0]
     ranked.sort(key=lambda item: (-item[0], len(item[1].name), item[1].path, item[1].line))
     return [node for _score, node in ranked[:MAX_TARGETS]]
-
-
-def _local_repo_dir(index: Index) -> Path | None:
-    settings = index.settings()
-    for raw in (settings.get("source_name"), settings.get("source_key")):
-        if not raw or str(raw).startswith("remote:"):
-            continue
-        local = file_uri_path(str(raw))
-        candidate = Path(local if local is not None else str(raw)).expanduser()
-        if candidate.is_dir():
-            return candidate
-    return None
 
 
 def _snippet_sources(index: Index, sha: str, paths: list[str], freshness: dict,
@@ -484,7 +471,7 @@ def explore(index: Index, *, query: str = "", symbol: str | None = None, file: s
 
     target_paths = tuple(dict.fromkeys(node.path for node in targets))
     freshness = check_index_freshness(index, set(target_paths), cwd=Path.cwd())
-    local_dir = _local_repo_dir(index)
+    local_dir = _local_repo_path(index)
     sources = _snippet_sources(index, str(base["sha"]), list(target_paths), freshness, local_dir)
     effective_targets: list[Node] = []
     fallback_paths: list[str] = []

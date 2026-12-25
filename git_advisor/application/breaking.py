@@ -3,7 +3,7 @@
 import ast
 
 from git_advisor.application.audit.shared import IGNORE_SYMBOL_NAMES, NON_SYMBOL_KINDS
-from git_advisor.core.graph import Graph, graph_delta
+from git_advisor.core.graph import Graph
 
 
 SCHEMA = "breaking-api-v1"

@@ -33,7 +33,6 @@ _EXPORTS = {
     "HybridImpactRanker": ("git_advisor.application.impact_ranker", "HybridImpactRanker"),
     "candidate_features": ("git_advisor.application.impact_ranker", "candidate_features"),
     "feature_matrix": ("git_advisor.application.impact_ranker", "feature_matrix"),
-    "fit_optional_gbdt": ("git_advisor.application.impact_ranker", "fit_optional_gbdt"),
     "DEFAULT_HORIZON": ("git_advisor.application.outcomes", "DEFAULT_HORIZON"),
     "cache_outcomes": ("git_advisor.application.outcomes", "cache_outcomes"),
     "causal_file_risk": ("git_advisor.application.outcomes", "causal_file_risk"),

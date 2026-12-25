@@ -25,7 +25,6 @@ import json
 from pathlib import Path, PurePosixPath
 import random
 import re
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -38,6 +37,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from benchmarks._common import rmtree_force as _rmtree
 from git_advisor.application.grounding import (
     BM25Index, CoChangeHistory, build_candidate_pool, content_tokens, sanitize_intent_text,
 )
@@ -62,18 +62,6 @@ GENERATED_ROLES = {"generated"}
 
 def _safe_name(repo: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "__", repo).strip("_")
-
-
-def _rmtree(path: Path) -> None:
-    if not path.exists():
-        return
-    def _onerror(func, target, _exc):
-        try:
-            Path(target).chmod(0o700)
-            func(target)
-        except OSError:
-            pass
-    shutil.rmtree(path, onerror=_onerror)
 
 
 def _git_diff_numstat(repo: Repository, parent_sha: str, commit_sha: str) -> dict[str, int]:

@@ -2,21 +2,17 @@
 
 from __future__ import annotations
 
-from contextlib import closing
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from git_advisor.core.index import Index
-from git_advisor.domain.entities import FreshnessReport, GraphEdge, GraphNode
 from git_advisor.infrastructure.db.engine import create_db_engine, ensure_schema
 from git_advisor.infrastructure.db.memory import DictRow, InMemoryUoW  # noqa: F401
 from git_advisor.infrastructure.db.models import (
     IndexStateORM,
-    OutcomeORM,
-    RankerCacheORM,
     SnapshotORM,
     VerificationORM,
 )

@@ -12,8 +12,6 @@ from typing import Any, Protocol, Sequence, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from git_advisor.domain.entities import GraphEdge, GraphNode
-
 
 @runtime_checkable
 class Clock(Protocol):

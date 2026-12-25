@@ -2,43 +2,26 @@
 
 import ast
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
-from hashlib import sha256
 import math
-from pathlib import Path
 
-import numpy as np
+import networkx as nx
 
-from git_advisor.core.dependency_paths import adjacency
-from git_advisor.core.git import Repository
+from git_advisor.application.grounding import CoChangeHistory
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index, index_identity
-from git_advisor.domain.normalization import repo_path
 from git_advisor.domain.normalization import words
-from git_advisor.core.snapshots import json_sha256
-from git_advisor.application.calibration import fit_log_cqr_hurdle
-from git_advisor.application.context_pack import estimate_tokens
-from git_advisor.application.grounding import CoChangeHistory, subsystem_for
-from git_advisor.application.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
-from git_advisor.application.risk_model import shift_aware_risk
 
 from .shared import (
     IGNORE_SYMBOL_NAMES,
     NON_SYMBOL_KINDS,
-    PROTECTED_FILENAMES,
-    OPTION_REG_CALLS,
     STACK_SENSITIVE_CALLS,
-    FRAMEWORK_DECORATOR_KEYWORDS,
-    _is_test_path,
-    _normalize_symbol,
-    _under_scope,
-    _load_repo_sources,
-    _norm_ast_tokens,
     _ast_shingles,
     _call_names,
+    _collect_graph_call_info,
     _decorator_info,
     _is_option_registration,
-    _collect_graph_call_info,
+    _is_test_path,
+    _norm_ast_tokens,
+    _normalize_symbol,
 )
 
 
@@ -174,29 +157,12 @@ def _detect_duplicates_ast(graph: Graph, history: CoChangeHistory | None, source
                     qualifying_edges[(min(i, j), max(i, j))] = 1.0
 
     # 3. Cluster pairs into connected components to prevent N-choose-2 clique inflation
-    adj_clones: dict[int, set[int]] = defaultdict(set)
-    for i, j in qualifying_edges:
-        adj_clones[i].add(j)
-        adj_clones[j].add(i)
-
-    visited: set[int] = set()
+    clone_graph = nx.Graph()
+    clone_graph.add_edges_from(qualifying_edges.keys())
     tracked = {n.path for n in graph.nodes.values() if n.kind == "file"}
     findings: list[dict] = []
 
-    for start in sorted(adj_clones):
-        if start in visited:
-            continue
-        comp: list[int] = []
-        queue = [start]
-        visited.add(start)
-        while queue:
-            cur = queue.pop()
-            comp.append(cur)
-            for nxt in sorted(adj_clones[cur]):
-                if nxt not in visited:
-                    visited.add(nxt)
-                    queue.append(nxt)
-        comp.sort()
+    for comp in sorted((sorted(c) for c in nx.connected_components(clone_graph)), key=lambda c: c[0]):
 
         # Select strongest pair inside the component as representative
         comp_pairs = [

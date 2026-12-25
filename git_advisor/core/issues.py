@@ -12,9 +12,8 @@ import re
 import sqlite3
 import time
 from typing import Any, Iterable
-import urllib.error
-import urllib.parse
-import urllib.request
+
+import httpx
 
 SCHEMA_VERSION = "issues-v1"
 MAX_TITLE_CHARS = 500
@@ -444,7 +443,8 @@ def fetch_github_issues(repo: str, *, state: str = "all", max_pages: int = 10,
                         include_prs: bool = True, token: str | None = None,
                         base_url: str = "https://api.github.com", timeout: float = 30.0,
                         per_page: int = 100, max_retries: int = 3,
-                        sleep=time.sleep) -> list[dict[str, Any]]:
+                        sleep=time.sleep,
+                        transport: httpx.BaseTransport | None = None) -> list[dict[str, Any]]:
     """Fetch issues and pull requests from the GitHub REST API with bounded retries/backoff."""
     slug = str(repo or "").strip().strip("/")
     if slug.count("/") != 1 or any(not part for part in slug.split("/")):
@@ -459,47 +459,47 @@ def fetch_github_issues(repo: str, *, state: str = "all", max_pages: int = 10,
         headers["Authorization"] = f"Bearer {auth_token}"
     endpoint = f"{base_url.rstrip('/')}/repos/{slug}/issues"
     results: list[dict[str, Any]] = []
-    for page in range(1, max_pages + 1):
-        params = urllib.parse.urlencode({"state": state, "per_page": int(per_page), "page": page})
-        url = f"{endpoint}?{params}"
-        payload = None
-        for attempt in range(max_retries + 1):
-            try:
-                request = urllib.request.Request(url, headers=headers, method="GET")
-                with urllib.request.urlopen(request, timeout=timeout) as response:
-                    payload = json.loads(response.read().decode("utf-8"))
-                break
-            except urllib.error.HTTPError as error:
-                retryable = error.code == 429 or error.code >= 500 or error.code == 403
+    with httpx.Client(headers=headers, timeout=timeout, follow_redirects=True, transport=transport) as client:
+        for page in range(1, max_pages + 1):
+            payload = None
+            for attempt in range(max_retries + 1):
+                try:
+                    response = client.get(endpoint, params={"state": state, "per_page": int(per_page), "page": page})
+                except httpx.HTTPError as error:
+                    if attempt >= max_retries:
+                        raise ValueError(f"GitHub API request failed: {error}") from error
+                    sleep(min(30.0, float(2 ** attempt)))
+                    continue
+                if response.status_code < 400:
+                    payload = response.json()
+                    break
+                code = response.status_code
+                retryable = code in {403, 429} or code >= 500
                 if not retryable or attempt >= max_retries:
-                    if error.code == 404:
-                        raise ValueError(f"GitHub repository not found: {slug}") from error
-                    if error.code in {401, 403}:
-                        raise ValueError(f"GitHub API rejected the request ({error.code}); check GITHUB_TOKEN.") from error
-                    raise ValueError(f"GitHub API error {error.code}: {error.reason}") from error
-                retry_after = error.headers.get("Retry-After") if error.headers else None
+                    if code == 404:
+                        raise ValueError(f"GitHub repository not found: {slug}")
+                    if code in {401, 403}:
+                        raise ValueError(f"GitHub API rejected the request ({code}); check GITHUB_TOKEN.")
+                    raise ValueError(f"GitHub API error {code}: {response.reason_phrase}")
+                retry_after = response.headers.get("Retry-After")
                 try:
                     delay = float(retry_after) if retry_after is not None else min(30.0, float(2 ** attempt))
                 except ValueError:
                     delay = min(30.0, float(2 ** attempt))
                 sleep(max(0.0, delay))
-            except urllib.error.URLError as error:
-                if attempt >= max_retries:
-                    raise ValueError(f"GitHub API request failed: {error.reason}") from error
-                sleep(min(30.0, float(2 ** attempt)))
-        if not isinstance(payload, list):
-            raise ValueError("GitHub issues response must be a JSON list.")
-        for raw in payload:
-            if not isinstance(raw, dict):
-                continue
-            if not include_prs and raw.get("pull_request"):
-                continue
-            try:
-                results.append(normalize_issue(raw, source="github", repo=slug))
-            except ValueError:
-                continue
-        if len(payload) < per_page:
-            break
+            if not isinstance(payload, list):
+                raise ValueError("GitHub issues response must be a JSON list.")
+            for raw in payload:
+                if not isinstance(raw, dict):
+                    continue
+                if not include_prs and raw.get("pull_request"):
+                    continue
+                try:
+                    results.append(normalize_issue(raw, source="github", repo=slug))
+                except ValueError:
+                    continue
+            if len(payload) < per_page:
+                break
     return results
 
 

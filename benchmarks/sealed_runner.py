@@ -201,13 +201,6 @@ def seal_single_run(name: str, metrics: dict[str, Any], *, question: str,
     return write_sealed_record(record, slug=name, short_sha=git["short_sha"], sealed_dir=sealed_dir)
 
 
-def _has_symbol(path: Path, symbol: str) -> bool:
-    try:
-        return symbol in path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return False
-
-
 def _shell_grep_read(repo: Path, symbol: str, runs: int) -> dict[str, Any]:
     """Baseline OFF arm: real shell grep + one subprocess Read per matched Python file."""
     from git_advisor.application.context_pack import estimate_tokens

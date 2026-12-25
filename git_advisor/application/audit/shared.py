@@ -1,27 +1,13 @@
 """Shared constants, AST normalization, and graph call helpers for structural audit."""
 
 import ast
-from collections import Counter, defaultdict
-from datetime import datetime, timezone
-from hashlib import sha256
-import math
+from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
-
-from git_advisor.core.dependency_paths import adjacency
+from git_advisor.core.census import is_test_path
 from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index, index_identity
-from git_advisor.domain.normalization import repo_path
-from git_advisor.core.census import is_test_path
-from git_advisor.domain.normalization import words
-from git_advisor.core.snapshots import json_sha256
-from git_advisor.application.calibration import fit_log_cqr_hurdle
-from git_advisor.application.context_pack import estimate_tokens
-from git_advisor.application.grounding import CoChangeHistory, subsystem_for
-from git_advisor.application.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
-from git_advisor.application.risk_model import shift_aware_risk
+from git_advisor.core.index import Index
 
 
 IGNORE_SYMBOL_NAMES = frozenset({

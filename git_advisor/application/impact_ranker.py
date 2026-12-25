@@ -204,24 +204,3 @@ class HybridImpactRanker:
         ]
         scored.sort(key=lambda row: (-row["probability"], -row["history_score"], -row["bm25_norm"], row["path"]))
         return scored[:top_k]
-
-
-def fit_optional_gbdt(query_examples: list[tuple[np.ndarray, np.ndarray]]):
-    try:
-        from sklearn.ensemble import HistGradientBoostingClassifier
-    except ModuleNotFoundError:
-        return None
-    valid = [(x, y) for x, y in query_examples if len(x) and len(x) == len(y)]
-    if sum(bool(np.any(y > 0)) for _, y in valid) < 4:
-        return None
-    xs, ys, ws = [], [], []
-    for x, y in valid:
-        y_bin = (np.asarray(y, dtype=float) > 0).astype(int)
-        pos, neg = int(y_bin.sum()), len(y_bin) - int(y_bin.sum())
-        w = np.where(y_bin > 0, 0.5 / pos, 0.5 / neg) if pos and neg else np.full(len(y_bin), 1.0 / len(y_bin))
-        xs.append(np.asarray(x, dtype=float))
-        ys.append(y_bin)
-        ws.append(w)
-    model = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.08, max_iter=80, random_state=11)
-    model.fit(np.vstack(xs), np.concatenate(ys), sample_weight=np.concatenate(ws))
-    return model

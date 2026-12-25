@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from json import dumps as json_dumps, loads as json_loads
+from json import dumps as json_dumps
 from pathlib import Path
 import json
 from tempfile import NamedTemporaryFile

@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 from urllib.request import url2pathname
 
 from git_advisor.core.git import Repository, decode
-from git_advisor.core.index import Index, write_index
+from git_advisor.core.index import write_index
 
 
 PROTOCOLS = {"file", "git", "http", "https", "ssh"}

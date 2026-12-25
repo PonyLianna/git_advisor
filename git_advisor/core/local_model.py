@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 from time import monotonic
-from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import json
+
+import httpx
 
 from git_advisor.core.dependency_paths import adjacency, distances_and_paths
 from git_advisor.core.git import Repository, decode
+from git_advisor.core.snapshots import _under
 from git_advisor.core.source import is_remote
 from git_advisor.domain.normalization import PathNormalizer, required_text
 
@@ -20,21 +21,12 @@ TEXT = {"type": "string", "minLength": 1}
 FOCUS = {"both", "dependent", "dependency"}
 
 
-class LoopbackOnly(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def object_schema(fields: dict) -> dict:
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
 def array_schema(items: dict, minimum: int, maximum: int) -> dict:
     return {"type": "array", "items": items, "minItems": minimum, "maxItems": maximum}
-
-
-def _under(path: str, parent: str) -> bool:
-    return parent == "." or path == parent or path.startswith(parent + "/")
 
 
 def _planned_file_paths(value) -> list[str]:
@@ -53,46 +45,48 @@ def _planned_file_paths(value) -> list[str]:
 def chat(model: str, port: int, timeout: int, instructions: str, data: dict, schema: dict) -> tuple[dict, dict]:
     if not 1 <= port <= 65535:
         raise ValueError("Use a valid local Ollama port.")
-    opener = build_opener(ProxyHandler({}), LoopbackOnly())
+    base_url = f"http://127.0.0.1:{port}/api"
 
-    def exchange(path: str, payload: bytes | None = None) -> dict:
-        request = Request(f"http://127.0.0.1:{port}/api/{path}", payload, {"Content-Type": "application/json"})
-        try:
-            with opener.open(request, timeout=timeout) as response:
-                body = response.read(2 * MAX_CONTEXT + 1)
-            if len(body) > 2 * MAX_CONTEXT:
-                raise ValueError("The local model response exceeds the size limit.")
-            result = json.loads(body)
-        except HTTPError as error:
-            error.close()
-            raise ValueError(f"Ollama /api/{path} returned HTTP {error.code}.") from error
-        except (URLError, TimeoutError, OSError) as error:
-            raise ValueError(f"Could not reach local Ollama on port {port}: {error}.") from error
-        except (UnicodeError, json.JSONDecodeError) as error:
-            raise ValueError(f"Ollama /api/{path} did not return JSON.") from error
-        if not isinstance(result, dict):
-            raise ValueError(f"Ollama /api/{path} returned an unexpected response.")
-        return result
+    with httpx.Client(base_url=base_url, trust_env=False, follow_redirects=False, timeout=timeout) as client:
+        def exchange(path: str, payload: bytes | None = None) -> dict:
+            try:
+                if payload is None:
+                    response = client.get(f"/{path}")
+                else:
+                    response = client.post(f"/{path}", content=payload, headers={"Content-Type": "application/json"})
+                if response.status_code >= 300:
+                    raise ValueError(f"Ollama /api/{path} returned HTTP {response.status_code}.")
+                body = response.content
+                if len(body) > 2 * MAX_CONTEXT:
+                    raise ValueError("The local model response exceeds the size limit.")
+                result = json.loads(body)
+            except httpx.HTTPError as error:
+                raise ValueError(f"Could not reach local Ollama on port {port}: {error}.") from error
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise ValueError(f"Ollama /api/{path} did not return JSON.") from error
+            if not isinstance(result, dict):
+                raise ValueError(f"Ollama /api/{path} returned an unexpected response.")
+            return result
 
-    model = required_text(model, "a locally installed model name")
-    names = {model, model + ":latest"}
-    available = exchange("tags").get("models", [])
-    if not isinstance(available, list):
-        raise ValueError("Ollama did not provide its installed models.")
-    installed = next((row for row in available if isinstance(row, dict) and row.get("name") in names), None)
-    if (not installed or type(installed.get("size")) is not int or installed["size"] <= 0 or installed.get("remote_host")
-            or "cloud" in installed["name"].partition(":")[2].split("-")):
-        raise ValueError(f"Select an installed local model from `ollama list`. Could not use {model!r}.")
-    name = installed["name"]
-    payload = json.dumps({"model": name, "stream": False, "think": False, "format": schema,
-                          "messages": [{"role": "system", "content": instructions},
-                                       {"role": "user", "content": json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)}],
-                          "options": {"temperature": 0, "num_predict": 1024, "num_ctx": 8192}},
-                         ensure_ascii=True, allow_nan=False).encode("utf-8")
-    if len(payload) > MAX_LOCAL_PROMPT:
-        raise ValueError("The local model prompt is too large. Use fewer anchors or dependency paths.")
-    started = monotonic()
-    result = exchange("chat", payload)
+        model = required_text(model, "a locally installed model name")
+        names = {model, model + ":latest"}
+        available = exchange("tags").get("models", [])
+        if not isinstance(available, list):
+            raise ValueError("Ollama did not provide its installed models.")
+        installed = next((row for row in available if isinstance(row, dict) and row.get("name") in names), None)
+        if (not installed or type(installed.get("size")) is not int or installed["size"] <= 0 or installed.get("remote_host")
+                or "cloud" in installed["name"].partition(":")[2].split("-")):
+            raise ValueError(f"Select an installed local model from `ollama list`. Could not use {model!r}.")
+        name = installed["name"]
+        payload = json.dumps({"model": name, "stream": False, "think": False, "format": schema,
+                              "messages": [{"role": "system", "content": instructions},
+                                           {"role": "user", "content": json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)}],
+                              "options": {"temperature": 0, "num_predict": 1024, "num_ctx": 8192}},
+                             ensure_ascii=True, allow_nan=False).encode("utf-8")
+        if len(payload) > MAX_LOCAL_PROMPT:
+            raise ValueError("The local model prompt is too large. Use fewer anchors or dependency paths.")
+        started = monotonic()
+        result = exchange("chat", payload)
     if not result.get("done") or result.get("done_reason") == "length":
         raise ValueError("The local model did not finish a complete response.")
     message = result.get("message")

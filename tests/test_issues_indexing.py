@@ -1,5 +1,4 @@
 from contextlib import closing
-import email.message
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
-import urllib.error
+
+import httpx
 
 from git_advisor.application.advise import advise
 from git_advisor.core.git import Repository
@@ -97,45 +97,33 @@ class IssueImportAndSearchTests(unittest.TestCase):
              "created_at": "2024-01-02T00:00:00Z"},
         ]
 
-        class FakeResponse:
-            def __init__(self, payload):
-                self.payload = payload
+        requests: list[httpx.Request] = []
 
-            def read(self):
-                return json.dumps(self.payload).encode("utf-8")
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-        url = "https://api.github.com/repos/o/r/issues?state=all&per_page=100&page=1"
-        requests = []
-
-        def fake_urlopen(request, timeout=0):
+        def handler(request: httpx.Request) -> httpx.Response:
             requests.append(request)
             if len(requests) == 1:
-                headers = email.message.Message()
-                headers["Retry-After"] = "0"
-                raise urllib.error.HTTPError(url, 429, "rate limited", headers, None)
-            return FakeResponse(issue_payload)
+                return httpx.Response(429, headers={"Retry-After": "0"}, text="rate limited")
+            return httpx.Response(200, json=issue_payload)
 
         sleep_calls = []
-        with mock.patch("git_advisor.core.issues.urllib.request.urlopen", side_effect=fake_urlopen), \
-                mock.patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}):
-            issues = fetch_github_issues("o/r", sleep=sleep_calls.append)
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}):
+            issues = fetch_github_issues(
+                "o/r",
+                sleep=sleep_calls.append,
+                transport=httpx.MockTransport(handler),
+            )
         self.assertEqual(len(requests), 2)
         self.assertEqual(sleep_calls, [0.0])
         self.assertEqual(len(issues), 2)
         self.assertEqual({item["kind"] for item in issues}, {"issue", "pull_request"})
-        self.assertEqual(requests[0].get_header("Authorization"), "Bearer test-token")
-        self.assertEqual(requests[0].get_header("User-agent"), "git-advisor/1.0")
+        self.assertEqual(requests[0].headers.get("Authorization"), "Bearer test-token")
+        self.assertEqual(requests[0].headers.get("User-Agent"), "git-advisor/1.0")
 
-        requests.clear()
-        with mock.patch("git_advisor.core.issues.urllib.request.urlopen",
-                        return_value=FakeResponse(issue_payload)):
-            only_issues = fetch_github_issues("o/r", include_prs=False)
+        only_issues = fetch_github_issues(
+            "o/r",
+            include_prs=False,
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=issue_payload)),
+        )
         self.assertEqual([item["id"] for item in only_issues], ["1"])
 
     def test_import_github_issues_writes_database(self):

@@ -1,9 +1,5 @@
 import ast
-from collections import defaultdict
-import json
-from pathlib import Path, PurePosixPath
-import re
-import subprocess
+from pathlib import PurePosixPath
 
 from git_advisor.core.git import FileChange, Repository, TreeEntry, decode, supports_syntax
 from git_advisor.core.graph import Graph
@@ -12,7 +8,7 @@ from git_advisor.extractors.native_cpp import NativeGraph, language as native_la
 from git_advisor.extractors.notebook import parse_notebook_tree
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
-from git_advisor.extractors.typescript import contract_path, inspect_typescript, link_typescript
+from git_advisor.extractors.typescript import inspect_typescript, link_typescript
 
 
 EXTRACTOR_VERSION = "architecture-v1.6"

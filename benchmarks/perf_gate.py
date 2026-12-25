@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 import sqlite3
 import statistics
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -23,16 +22,13 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from benchmarks._common import git_run as _git  # noqa: E402
 from git_advisor.application import advise  # noqa: E402
 from git_advisor.application.context_pack import estimate_tokens  # noqa: E402
 from git_advisor.application.freshness import check_index_freshness  # noqa: E402
 from git_advisor.application.gate import gate  # noqa: E402
 from git_advisor.core.git import Repository  # noqa: E402
 from git_advisor.core.index import Index, write_index  # noqa: E402
-
-
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def _make_repo(root: Path) -> Path:

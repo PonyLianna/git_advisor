@@ -1,44 +1,15 @@
 """Decorator- and whole-repo-aware dead-code detection."""
 
 import ast
-from collections import Counter, defaultdict
-from datetime import datetime, timezone
-from hashlib import sha256
-import math
-from pathlib import Path
+from collections import defaultdict
 
-import numpy as np
-
-from git_advisor.core.dependency_paths import adjacency
-from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index, index_identity
-from git_advisor.domain.normalization import repo_path
-from git_advisor.domain.normalization import words
-from git_advisor.core.snapshots import json_sha256
-from git_advisor.application.calibration import fit_log_cqr_hurdle
-from git_advisor.application.context_pack import estimate_tokens
-from git_advisor.application.grounding import CoChangeHistory, subsystem_for
-from git_advisor.application.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
-from git_advisor.application.risk_model import shift_aware_risk
 
 from .shared import (
-    IGNORE_SYMBOL_NAMES,
-    NON_SYMBOL_KINDS,
-    PROTECTED_FILENAMES,
-    OPTION_REG_CALLS,
-    STACK_SENSITIVE_CALLS,
     FRAMEWORK_DECORATOR_KEYWORDS,
-    _is_test_path,
-    _normalize_symbol,
-    _under_scope,
-    _load_repo_sources,
-    _norm_ast_tokens,
-    _ast_shingles,
-    _call_names,
+    IGNORE_SYMBOL_NAMES,
     _decorator_info,
-    _is_option_registration,
-    _collect_graph_call_info,
+    _is_test_path,
 )
 
 

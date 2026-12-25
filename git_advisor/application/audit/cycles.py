@@ -1,84 +1,22 @@
-"""Tarjan SCC cycle detection separating hard import cycles from lazy back-edges."""
+"""Strongly connected component cycle detection separating hard import cycles from lazy back-edges."""
 
-import ast
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
-from hashlib import sha256
-import math
-from pathlib import Path
 
-import numpy as np
+import networkx as nx
 
-from git_advisor.core.dependency_paths import adjacency
-from git_advisor.core.git import Repository
 from git_advisor.core.graph import Graph
-from git_advisor.core.index import Index, index_identity
-from git_advisor.domain.normalization import repo_path
-from git_advisor.domain.normalization import words
-from git_advisor.core.snapshots import json_sha256
-from git_advisor.application.calibration import fit_log_cqr_hurdle
-from git_advisor.application.context_pack import estimate_tokens
-from git_advisor.application.grounding import CoChangeHistory, subsystem_for
-from git_advisor.application.outcomes import DEFAULT_HORIZON, causal_file_risk, load_or_mine
-from git_advisor.application.risk_model import shift_aware_risk
-
-from .shared import (
-    IGNORE_SYMBOL_NAMES,
-    NON_SYMBOL_KINDS,
-    PROTECTED_FILENAMES,
-    OPTION_REG_CALLS,
-    STACK_SENSITIVE_CALLS,
-    FRAMEWORK_DECORATOR_KEYWORDS,
-    _is_test_path,
-    _normalize_symbol,
-    _under_scope,
-    _load_repo_sources,
-    _norm_ast_tokens,
-    _ast_shingles,
-    _call_names,
-    _decorator_info,
-    _is_option_registration,
-    _collect_graph_call_info,
-)
 
 
 def _tarjan_sccs(nodes: set[str], edges: dict[str, set[str]]) -> list[list[str]]:
     """Find all non-trivial strongly connected components (cycles) deterministically."""
-    index_counter = 0
-    indices: dict[str, int] = {}
-    lowlink: dict[str, int] = {}
-    stack: list[str] = []
-    on_stack: set[str] = set()
-    sccs: list[list[str]] = []
-
-    def strongconnect(v: str) -> None:
-        nonlocal index_counter
-        indices[v] = lowlink[v] = index_counter
-        index_counter += 1
-        stack.append(v)
-        on_stack.add(v)
-        for w in sorted(edges.get(v, ())):
-            if w not in nodes:
-                continue
-            if w not in indices:
-                strongconnect(w)
-                lowlink[v] = min(lowlink[v], lowlink[w])
-            elif w in on_stack:
-                lowlink[v] = min(lowlink[v], indices[w])
-        if lowlink[v] == indices[v]:
-            comp = []
-            while True:
-                w = stack.pop()
-                on_stack.remove(w)
-                comp.append(w)
-                if w == v:
-                    break
-            if len(comp) > 1:
-                sccs.append(sorted(comp))
-
-    for v in sorted(nodes):
-        if v not in indices:
-            strongconnect(v)
+    directed = nx.DiGraph()
+    directed.add_nodes_from(sorted(nodes))
+    for src in sorted(nodes):
+        for dst in sorted(edges.get(src, ())):
+            if dst in nodes:
+                directed.add_edge(src, dst)
+    sccs = [sorted(comp) for comp in nx.strongly_connected_components(directed) if len(comp) > 1]
+    sccs.sort()
     return sccs
 
 
