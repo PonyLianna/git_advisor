@@ -1,5 +1,6 @@
-import { el, middleTruncate } from "./dom.js";
-import { Graph3DRenderer } from "./graph3d.js";
+import { el, middleTruncate } from "../components/dom.js";
+import { buildGraphModel } from "./model.js";
+import { Graph3DRenderer } from "./renderer3d.js";
 
 const EDGE_COLORS = {
   REQUESTS: "#63b7df", HANDLED_BY: "#52dbc8", USES_MODEL: "#e0b46f", MAPS_TO: "#e0b46f",
@@ -314,169 +315,15 @@ export class GraphView {
   }
 
   _elementsFor(record, overlays = {}) {
-    const delta = record.delta || null;
-    const diff = this._collectDiffSets(delta);
-    const allNodes = [...(record.nodes || [])];
-    const allNodeIds = new Set(allNodes.map((n) => n.id));
-    const allEdges = [...(record.edges || [])];
-
-    // Inject removed ghost nodes & edges when viewing diff
-    if (this.showChanges && delta) {
-      for (const [id, node] of diff.removedNodes.entries()) {
-        if (!allNodeIds.has(id)) {
-          allNodes.push(node);
-          allNodeIds.add(id);
-        }
-      }
-      for (const edge of diff.removedEdges) {
-        if (allNodeIds.has(edge.source) && allNodeIds.has(edge.target)) {
-          allEdges.push({ ...edge, __removed: true });
-        }
-      }
-    }
-
-    const overlayIds = new Set([
-      ...(overlays.godNodes || []), ...(overlays.bridges || []),
-      ...(overlays.cycles || []), ...(overlays.blast || []), ...(overlays.witness || []),
-    ]);
-
-    // Determine visible node pool by mode
-    let base;
-    if (this.mode === "symbols") {
-      base = allNodes.filter((n) => n.kind !== "module");
-    } else if (this.mode === "modules") {
-      base = allNodes.filter((n) => n.kind === "module");
-    } else {
-      base = allNodes.filter((n) => n.kind === "file" || n.kind === "symlink" || n.kind === "submodule" || diff.removedNodes.has(n.id));
-    }
-
-    // Apply focus (ego-graph) or diffOnly filter
-    if (this.focusId && allNodeIds.has(this.focusId)) {
-      const keep = this._neighborhoodIds(this.focusId, allEdges, this.focusHops);
-      base = allNodes.filter((n) => keep.has(n.id));
-    } else if (this.diffOnly && delta) {
-      const touched = new Set([
-        ...diff.addedNodes, ...diff.changedNodes, ...diff.removedNodes.keys(),
-      ]);
-      for (const edge of allEdges) {
-        if (edge.__removed || diff.addedEdges.has(edgeKey(edge))) {
-          touched.add(edge.source);
-          touched.add(edge.target);
-        }
-      }
-      base = allNodes.filter((n) => touched.has(n.id));
-    }
-
-    // Smart clustering: ONLY when not focused, not diffOnly, not expandAll, and node count is large
-    const shouldCluster = (
-      !this.focusId && !this.diffOnly && !this.expandAllFlag
-      && this.mode !== "modules" && base.length > 75
-    );
-    const groupOf = (node) => {
-      const path = String(node.path || node.name || ".").replaceAll("\\", "/");
-      const parts = path.split("/").filter(Boolean);
-      if (parts.length <= 1) return "root";
-      const first = parts[0];
-      if (this.expanded.has(first) && parts.length > 2) return `${first}/${parts[1]}`;
-      return first;
-    };
-
-    const groups = new Map();
-    if (shouldCluster) {
-      for (const node of base) {
-        const key = groupOf(node);
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(node);
-      }
-    }
-
-    const map = new Map();
-    const elements = [];
-    for (const node of base) {
-      if (shouldCluster && !overlayIds.has(node.id) && !diff.addedNodes.has(node.id) && !diff.changedNodes.has(node.id) && !diff.removedNodes.has(node.id)) {
-        const key = groupOf(node);
-        if ((groups.get(key) || []).length > 2 && !this.expanded.has(key)) {
-          map.set(node.id, `cluster:${key}`);
-          continue;
-        }
-      }
-      map.set(node.id, node.id);
-    }
-
-    // Degree-based node sizing for instant visual hierarchy
-    const degree = new Map();
-    for (const edge of allEdges) {
-      if (edge.relation === "CONTAINS") continue;
-      if (map.has(edge.source)) degree.set(map.get(edge.source), (degree.get(map.get(edge.source)) || 0) + 1);
-      if (map.has(edge.target)) degree.set(map.get(edge.target), (degree.get(map.get(edge.target)) || 0) + 1);
-    }
-
-    const emitted = new Set();
-    for (const node of base) {
-      const mapped = map.get(node.id);
-      if (emitted.has(mapped)) continue;
-      emitted.add(mapped);
-      if (mapped.startsWith("cluster:")) {
-        const dir = mapped.slice("cluster:".length);
-        const count = (groups.get(dir) || []).length;
-        elements.push({
-          data: {
-            id: mapped, label: `${middleTruncate(dir, 18)} (${count})`,
-            kind: "cluster", path: dir, line: 1, color: "#3d5370", size: 42,
-          },
-        });
-      } else {
-        const deg = degree.get(mapped) || 0;
-        const size = Math.min(34, Math.max(18, 16 + Math.sqrt(deg) * 3.5));
-        const classes = [];
-        if (this.showChanges && delta) {
-          if (diff.removedNodes.has(node.id)) classes.push("removed");
-          else if (diff.addedNodes.has(node.id)) classes.push("added");
-          else if (diff.changedNodes.has(node.id)) classes.push("changed");
-        }
-        elements.push({
-          data: {
-            id: node.id,
-            label: middleTruncate(node.name || node.path, 22),
-            fullName: node.name || node.path,
-            kind: node.kind, path: node.path, line: node.line,
-            color: NODE_COLORS[node.kind] || "#7b8fa8",
-            size: Math.round(size),
-            degree: deg,
-          },
-          classes: classes.join(" "),
-        });
-      }
-    }
-
-    const seenEdges = new Set();
-    let index = 0;
-    const edgeCap = 600;
-    for (const edge of allEdges) {
-      if (this.mode !== "symbols" && edge.relation === "CONTAINS") continue;
-      if (!map.has(edge.source) || !map.has(edge.target)) continue;
-      const source = map.get(edge.source);
-      const target = map.get(edge.target);
-      if (source === target) continue;
-      const key = `${source}|${edge.relation}|${target}|${edge.__removed ? "r" : "a"}`;
-      if (seenEdges.has(key)) continue;
-      seenEdges.add(key);
-      const classes = [];
-      if (this.showChanges && delta) {
-        if (edge.__removed) classes.push("removed");
-        else if (diff.addedEdges.has(edgeKey(edge))) classes.push("added");
-      }
-      elements.push({
-        data: {
-          id: `e${index++}`, source, target, relation: edge.relation,
-          path: edge.path, line: edge.line, method: edge.method,
-          bucket: edgeBucket(edge), ecolor: EDGE_COLORS[edge.relation] || "#8094ad",
-        },
-        classes: classes.join(" "),
-      });
-      if (index >= edgeCap) break;
-    }
-    return elements;
+    return buildGraphModel(record || { nodes: [], edges: [] }, overlays, {
+      mode: this.mode,
+      expanded: this.expanded,
+      expandAllFlag: this.expandAllFlag,
+      focusId: this.focusId,
+      focusHops: this.focusHops,
+      diffOnly: this.diffOnly,
+      showChanges: this.showChanges,
+    });
   }
 
   _applyElements(record, overlays = {}) {

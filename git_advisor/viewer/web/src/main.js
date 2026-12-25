@@ -1,6 +1,7 @@
 import { store } from "./store.js";
 import { mountShell } from "./components/layout.js";
-import { initGraphFeature } from "./features/graph.js";
+import { initGraphFeature } from "./features/graphPanel.js";
+import { initOverviewFeature } from "./features/overview.js";
 import { initAdviseFeature } from "./features/advise.js";
 import { initAuditFeature } from "./features/audit.js";
 import { initGateFeature } from "./features/gate.js";
@@ -86,6 +87,7 @@ const auditFeature = initAuditFeature(store, {
 });
 const gateFeature = initGateFeature(store);
 initCorpusFeature(store);
+const overviewFeature = initOverviewFeature(store, { switchTab, graphFeature });
 
 document.addEventListener("keydown", (event) => {
   const tag = event.target?.tagName;
@@ -96,18 +98,18 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (typing) return;
-  const tabs = ["advise", "graph", "audit", "gate", "corpus"];
-  if (["1", "2", "3", "4", "5"].includes(event.key)) switchTab(tabs[Number(event.key) - 1]);
+  const tabs = ["overview", "advise", "graph", "audit", "gate", "corpus"];
+  if (["1", "2", "3", "4", "5", "6"].includes(event.key)) switchTab(tabs[Number(event.key) - 1]);
   else if (event.key === "/") { event.preventDefault(); switchTab("graph"); document.getElementById("node-search")?.focus(); }
   else if (event.key.toLowerCase() === "f") graphFeature.graphView.fit();
 });
 
 const savedTheme = localStorage.getItem("git-advisor-theme");
 applyTheme(savedTheme === "light" ? "light" : "dark");
-switchTab("advise");
+switchTab("overview");
 graphFeature.refresh().catch((error) => {
   setStatus(document.getElementById("advise-status"), `Viewer loading failed: ${error.message}`, true);
 });
 
 // Expose minimal inspection surface for smoke tests/debugging without globals on window.
-globalThis.gitAdvisorUi = { switchTab, graphFeature, auditFeature, gateFeature };
+globalThis.gitAdvisorUi = { switchTab, graphFeature, auditFeature, gateFeature, overviewFeature };

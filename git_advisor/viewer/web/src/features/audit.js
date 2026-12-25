@@ -41,10 +41,30 @@ export function initAuditFeature(store, { onUseCandidate, onShowGraph } = {}) {
               const resultBox = el("div");
               card.append(resultBox);
               try {
-                const result = await api.post("/api/verify-refactor", { candidate_id: candidate.id, scope: $("audit-scope").value.trim() || "." });
+                const scope = $("audit-scope").value.trim() || ".";
+                const started = await api.post("/api/verify-refactor", { candidate_id: candidate.id, scope, async: true });
+                let job = started;
+                let progress = el("span", { class: "muted", text: "Verification queued…" });
                 clear(resultBox);
-                resultBox.append(verdictBanner(result.verdict, result.reason || result.summary || ""));
-                if (result.applied_edits) resultBox.append(el("span", { class: "muted", text: `${result.applied_edits} edit(s) applied in isolated sandbox` }));
+                resultBox.append(progress);
+                const deadline = Date.now() + 180000;
+                while (job.status === "running" && Date.now() < deadline) {
+                  await new Promise((resolve) => setTimeout(resolve, 350));
+                  job = await api.get("/api/status");
+                  progress.textContent = `Verification running (${job.kind || "verify-refactor"})…`;
+                }
+                const result = job.result || job;
+                clear(resultBox);
+                if (job.status === "failed") {
+                  resultBox.append(el("div", { class: "banner", text: job.error || "Verification failed." }));
+                } else {
+                  resultBox.append(el("div", { class: "row" },
+                    verdictBanner(result.verdict, result.reason || result.summary || ""),
+                    result.provenance ? badge(result.provenance, result.provenance === "repair_converged" ? "warn" : "ok") : null,
+                  ));
+                  if (result.applied_edits) resultBox.append(el("span", { class: "muted", text: `${Array.isArray(result.applied_edits) ? result.applied_edits.length : result.applied_edits} edit(s) applied in isolated sandbox` }));
+                }
+                await renderHistory();
               } catch (error) {
                 clear(resultBox);
                 resultBox.append(el("div", { class: "banner", text: error.message }));
@@ -58,6 +78,42 @@ export function initAuditFeature(store, { onUseCandidate, onShowGraph } = {}) {
         ),
       );
       target.append(card);
+    }
+  }
+
+  async function renderHistory() {
+    const box = $("audit-history");
+    if (!box) return;
+    clear(box);
+    try {
+      const history = await api.get("/api/verifications", { limit: 20 });
+      const items = history.items || [];
+      if (!items.length) {
+        box.append(emptyState("No verification history", "Run Verify in sandbox to record provenance and verdicts."));
+        return;
+      }
+      const aggregates = [
+        `verdicts: ${Object.entries(history.by_verdict || {}).map(([k, v]) => `${k}=${v}`).join(" · ") || "—"}`,
+        `provenance: ${Object.entries(history.by_provenance || {}).map(([k, v]) => `${k}=${v}`).join(" · ") || "—"}`,
+        `stages: ${Object.entries(history.by_stage || {}).map(([k, v]) => `${k}=${v}`).join(" · ") || "—"}`,
+      ];
+      box.append(el("p", { class: "muted mono", text: aggregates.join("  |  ") }));
+      for (const item of items) {
+        const stage = item.provenance === "repair_converged" ? "repair" : (String(item.provenance || "").startsWith("witness:") ? "witness" : "base");
+        const tone = String(item.verdict || "").includes("CERTIFIED") ? "ok" : (String(item.verdict || "").includes("REJECT") ? "danger" : "warn");
+        box.append(el("div", { class: "card" },
+          el("div", { class: "row" },
+            badge(item.verdict || "—", tone),
+            item.provenance ? badge(item.provenance, item.provenance === "repair_converged" ? "warn" : "info") : null,
+            badge(stage, "muted"),
+            el("span", { class: "grow mono", text: String(item.candidate_id || item.verification_id || "").slice(0, 18) }),
+            el("span", { class: "muted", text: String(item.recorded_at || "").replace("T", " ").slice(0, 19) }),
+          ),
+          el("div", { class: "muted", text: `${item.kind || ""} · ${item.intent || item.reason || ""}` }),
+        ));
+      }
+    } catch (error) {
+      box.append(el("div", { class: "banner", text: error.message }));
     }
   }
 
@@ -109,5 +165,6 @@ export function initAuditFeature(store, { onUseCandidate, onShowGraph } = {}) {
       renderCandidates();
     });
   }
-  return { run, setCandidate: (id) => { if ($("tests-candidate")) $("tests-candidate").value = id; } };
+  renderHistory();
+  return { run, renderHistory, setCandidate: (id) => { if ($("tests-candidate")) $("tests-candidate").value = id; } };
 }

@@ -6,6 +6,7 @@ from pydantic import Field
 
 from git_advisor.domain.contracts import (
     AdviseQuery,
+    ExploreQuery,
     GateQuery,
     OptimizeQuery,
     QueryModel,
@@ -28,6 +29,10 @@ class OptimizeRequest(OptimizeQuery):
 
 
 class SelectTestsRequest(SelectTestsQuery):
+    pass
+
+
+class ExploreRequest(ExploreQuery):
     pass
 
 

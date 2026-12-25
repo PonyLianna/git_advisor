@@ -12,13 +12,15 @@ from fastapi.staticfiles import StaticFiles
 
 from git_advisor.application.advise import AdviseService
 from git_advisor.application.audit.service import AuditService
+from git_advisor.application.explore import ExploreService
 from git_advisor.application.gate import GateService
 from git_advisor.application.test_selector import TestSelectorService
-from git_advisor.application.verifier import VerifyService
+from git_advisor.application.verifier import VerifyService, load_verifications
 from git_advisor.interfaces.api.schemas import (
     AdviseRequest,
     ConnectRequest,
     ExcludeRequest,
+    ExploreRequest,
     GateRequest,
     HealthResponse,
     IndexSelectRequest,
@@ -30,8 +32,8 @@ from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
 SERVICE_VERSION = "1.1.0"
 CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
-READ_ONLY_GET_ALLOWED = {"/api/status", "/docs", "/openapi.json", "/redoc"}
-READ_ONLY_POST_ALLOWED = {"/api/advise", "/api/optimize-structure", "/api/select-tests"}
+READ_ONLY_GET_ALLOWED = {"/api/status", "/api/verifications", "/docs", "/openapi.json", "/redoc"}
+READ_ONLY_POST_ALLOWED = {"/api/advise", "/api/explore", "/api/optimize-structure", "/api/select-tests"}
 REMOVED_ROUTE_PREFIXES = (
     "/api/placement", "/api/reuse", "/api/planning", "/api/forecast", "/api/embedding-space",
     "/api/project-space", "/api/project-clusters", "/api/group-motion", "/api/bubble-forecast",
@@ -295,6 +297,37 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
         )
         result["freshness"] = result.get("envelope", {}).get("freshness", {})
         return result
+
+    @app.post("/api/explore")
+    def explore(body: ExploreRequest) -> dict:
+        return ExploreService(make_uow).explore(
+            query=body.query, symbol=body.symbol, file=body.file, revision=body.revision,
+            scope=body.scope, max_tokens=body.max_tokens, databases=tuple(body.databases),
+            workspace=body.workspace,
+        )
+
+    @app.get("/api/verifications")
+    def verifications(revision: str | None = None, limit: int = Query(default=25, ge=1, le=200)) -> dict:
+        with make_uow(read=True) as uow:
+            base = uow.index.find(revision) if revision else None
+            base_sha = str(base["sha"]) if base is not None else None
+            items = load_verifications(uow.index, base_sha=base_sha, limit=limit, include_memory=True)
+        by_verdict: dict[str, int] = {}
+        by_provenance: dict[str, int] = {}
+        by_stage: dict[str, int] = {}
+        for item in items:
+            verdict = str(item.get("verdict") or "unknown")
+            provenance = str(item.get("provenance") or "unknown")
+            by_verdict[verdict] = by_verdict.get(verdict, 0) + 1
+            by_provenance[provenance] = by_provenance.get(provenance, 0) + 1
+            stage = "repair" if provenance == "repair_converged" else (
+                "witness" if provenance.startswith("witness:") else "base")
+            by_stage[stage] = by_stage.get(stage, 0) + 1
+        return {
+            "schema": "verifications-v1", "base_sha": base_sha, "total": len(items),
+            "by_verdict": by_verdict, "by_provenance": by_provenance, "by_stage": by_stage,
+            "items": items,
+        }
 
     @app.post("/api/optimize-structure")
     def optimize_structure(body: OptimizeRequest) -> dict:

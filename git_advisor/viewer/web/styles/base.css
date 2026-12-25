@@ -118,3 +118,10 @@ a { color: var(--accent); }
   .sidebar.open { transform: translateX(0); }
   .content { padding: var(--space-3); }
 }
+
+/* Phase-4 modular UI */
+.code-viewer .code-scroll { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 8px 10px; }
+.code-viewer .code-gutter { color: var(--muted); text-align: right; user-select: none; min-width: 3ch; margin: 0; }
+.code-viewer .code-source { margin: 0; flex: 1; white-space: pre; }
+.metric[title] { transition: border-color 120ms ease, transform 120ms ease; }
+.metric[title]:hover { border-color: var(--accent, #52dbc8); transform: translateY(-1px); }

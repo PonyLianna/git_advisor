@@ -22,7 +22,8 @@ class InterfaceContractTests(unittest.TestCase):
             schema = client.get("/openapi.json")
             self.assertEqual(schema.status_code, 200)
             paths = schema.json()["paths"]
-            for route in ("/api/advise", "/api/gate", "/api/select-tests", "/api/optimize-structure",
+            for route in ("/api/advise", "/api/explore", "/api/verifications", "/api/gate",
+                          "/api/select-tests", "/api/optimize-structure",
                           "/api/verify-refactor", "/api/report", "/api/freshness", "/api/graph",
                           "/api/embedding-map"):
                 self.assertIn(route, paths)

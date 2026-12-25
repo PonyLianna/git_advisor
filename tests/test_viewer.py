@@ -201,6 +201,26 @@ class ViewerV2ApiTests(unittest.TestCase):
         finished = _wait_job(self.viewer, 30)
         self.assertIn(finished["status"], {"ready", "failed"})
 
+    def test_explore_and_verifications_routes_are_available_and_read_only_safe(self):
+        explored = _call(self.viewer, "/api/explore", {"query": "run", "max_tokens": 600})
+        self.assertEqual(explored.get("schema"), "explore-v1")
+        self.assertTrue(explored.get("snippets") or explored.get("graph") or explored.get("targets"))
+        history = _call(self.viewer, "/api/verifications?limit=10")
+        self.assertEqual(history["schema"], "verifications-v1")
+        self.assertEqual(history["total"], len(history["items"]))
+        for key in ("by_verdict", "by_provenance", "by_stage"):
+            self.assertIsInstance(history[key], dict)
+        with Viewer(self.db, 0, forecast_only=True) as viewer:
+            thread = Thread(target=viewer.serve_forever, daemon=True)
+            thread.start()
+            try:
+                self.assertEqual(_call(viewer, "/api/verifications")["schema"], "verifications-v1")
+                self.assertEqual(_call(viewer, "/api/explore", {"query": "run"})["schema"], "explore-v1")
+            finally:
+                viewer.shutdown()
+                viewer.server_close()
+                thread.join(timeout=5)
+
     def test_forecast_only_read_only_blocks_mutating_endpoints(self):
         with Viewer(self.db, 0, forecast_only=True) as viewer:
             thread = Thread(target=viewer.serve_forever, daemon=True)

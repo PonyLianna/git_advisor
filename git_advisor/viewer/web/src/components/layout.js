@@ -16,12 +16,13 @@ export function mountShell(root) {
       <button class="button small drawer-toggle" id="inspector-toggle" type="button" aria-label="Toggle inspector">Inspector</button>
     </header>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Workspace views">
-      <button class="tab" role="tab" data-tab="advise" aria-selected="true">1 Advise</button>
-      <button class="tab" role="tab" data-tab="graph" aria-selected="false">2 Graph</button>
-      <button class="tab" role="tab" data-tab="audit" aria-selected="false">3 Audit &amp; Refactor</button>
-      <button class="tab" role="tab" data-tab="gate" aria-selected="false">4 Gate &amp; Tests</button>
-      <button class="tab" role="tab" data-tab="corpus" aria-selected="false">5 Corpus &amp; MCP</button>
-      <span class="muted" style="margin-left:auto;white-space:nowrap">/ search · 1–5 tabs · F fit · Esc reset</span>
+      <button class="tab active" role="tab" data-tab="overview" aria-selected="true">1 Overview</button>
+      <button class="tab" role="tab" data-tab="advise" aria-selected="false">2 Advise</button>
+      <button class="tab" role="tab" data-tab="graph" aria-selected="false">3 Graph</button>
+      <button class="tab" role="tab" data-tab="audit" aria-selected="false">4 Audit &amp; Refactor</button>
+      <button class="tab" role="tab" data-tab="gate" aria-selected="false">5 Gate &amp; Tests</button>
+      <button class="tab" role="tab" data-tab="corpus" aria-selected="false">6 Corpus &amp; MCP</button>
+      <span class="muted" style="margin-left:auto;white-space:nowrap">/ search · 1–6 tabs · F fit · Esc reset</span>
     </nav>
     <main class="workspace">
       <aside class="sidebar" id="sidebar" aria-label="Commit history">
@@ -47,7 +48,22 @@ export function mountShell(root) {
         <div class="empty" id="history-empty">Connect a repository to browse its revisions.</div>
       </aside>
       <section class="content">
-        <section id="panel-advise" class="panel">
+        <section id="panel-overview" class="panel">
+          <div><h1>Architecture Health Overview</h1><p class="muted">Repository health at a glance: graph coverage, cycles, freshness, OOD geometry, and quick actions.</p></div>
+          <div id="overview-kpis" class="metric-grid"></div>
+          <div class="toolbar">
+            <button class="button primary" id="overview-gate" type="button">Run Gate</button>
+            <button class="button" id="overview-explore" type="button">Explore Symbol</button>
+            <button class="button" id="overview-audit" type="button">Run Audit</button>
+          </div>
+          <div class="card" id="overview-ood"></div>
+          <div class="map-grid">
+            <div class="chart-wrap"><canvas id="overview-drift-chart" aria-label="Embedding drift overview"></canvas></div>
+            <div class="chart-wrap"><canvas id="overview-edge-chart" aria-label="Edge source shares"></canvas></div>
+          </div>
+        </section>
+
+        <section id="panel-advise" class="panel" hidden>
           <div><h1>Advise &amp; Impact</h1><p class="muted">Forecast affected files, risk, and blast radius; witness paths highlight on the graph.</p></div>
           <form id="advise-form">
             <label for="advise-intent">Planned change or issue</label>
@@ -64,6 +80,8 @@ export function mountShell(root) {
             </div>
           </form>
           <p id="advise-status" class="status"></p>
+          <div id="advise-ood" class="card"></div>
+          <div id="advise-cross-repo" class="card"></div>
           <div id="advise-result" class="result-stack"></div>
         </section>
 
@@ -123,6 +141,7 @@ export function mountShell(root) {
             <span><i class="swatch" style="background:#e8b54a"></i>Changed</span>
             <span><i class="swatch dashed" style="border-color:#ff6b78"></i>Removed</span>
             <span>SCIP: solid thick</span><span>AST: solid thin</span><span>HEURISTIC: dashed</span>
+            <span id="graph-notebook-legend"><i class="swatch" style="background:#e0a458"></i>Notebook (◈)</span>
           </div>
           <details id="graph-diff-details" class="card" hidden>
             <summary>Commit graph changes</summary>
@@ -152,6 +171,8 @@ export function mountShell(root) {
           <p id="audit-status" class="status"></p>
           <div id="audit-summary" class="metric-grid"></div>
           <div id="audit-candidates"></div>
+          <h2>Verification history</h2>
+          <div id="audit-history"></div>
         </section>
 
         <section id="panel-gate" class="panel" hidden>

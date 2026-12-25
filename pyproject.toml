@@ -61,6 +61,7 @@ git_advisor = [
     "viewer/web/src/api/*",
     "viewer/web/src/components/*",
     "viewer/web/src/features/*",
+    "viewer/web/src/graph/*",
     "viewer/web/styles/*",
     "viewer/web/vendor/*",
 ]
