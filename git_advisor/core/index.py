@@ -334,13 +334,21 @@ class Index:
         self.connection = connection
         self.connection.row_factory = sqlite3.Row
         self._compact_cache: dict[int, Graph] = {}
+        self._graph_cache: dict[tuple, Graph] = {}
+        self._settings_cache: tuple[int, dict] | None = None
 
     def rows(self):
         return self.connection.execute("SELECT * FROM git_advisor_snapshots ORDER BY position")
 
     def settings(self) -> dict:
+        changes = int(getattr(self.connection, "total_changes", 0))
+        cached = self._settings_cache
+        if cached is not None and cached[0] == changes:
+            return dict(cached[1])
         saved = self.connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()
-        return fast_json_loads(saved[0]) if saved else {}
+        data = fast_json_loads(saved[0]) if saved else {}
+        self._settings_cache = (changes, data)
+        return dict(data)
 
     def description(self) -> dict:
         settings = self.settings()
@@ -365,7 +373,15 @@ class Index:
         return rows[0]
 
     def graph(self, row: sqlite3.Row, scope: str | None = None, hops: int = 0) -> Graph:
-        return load_graph(self.connection, row["graph"], scope, hops, self._compact_cache)
+        key = (row["sha"], scope, int(hops))
+        cached = self._graph_cache.get(key)
+        if cached is not None:
+            return cached
+        graph = load_graph(self.connection, row["graph"], scope, hops, self._compact_cache)
+        if len(self._graph_cache) >= 16:
+            self._graph_cache.clear()
+        self._graph_cache[key] = graph
+        return graph
 
     def cross_imports(self, sha: str) -> list[dict]:
         """Return import facts captured at index time for a snapshot (additive table; empty on old indexes)."""

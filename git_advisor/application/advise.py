@@ -1,5 +1,6 @@
 """Unified pre-change decision advisor from natural-language intent alone."""
 
+from collections import OrderedDict
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -298,8 +299,29 @@ def _problem_risk_summary(top_files: list[dict], risk_report: dict,
     }
 
 
-def _snapshot_ood(index: Index, base_position: int) -> dict | None:
+_OOD_CACHE: "OrderedDict[tuple, dict | None]" = OrderedDict()
+_OOD_CACHE_LIMIT = 16
+
+
+def clear_ood_cache() -> None:
+    """Clear the per-snapshot OOD geometry cache (useful in tests)."""
+    _OOD_CACHE.clear()
+
+
+def _db_identity(index: Index) -> tuple:
+    try:
+        return tuple(str(row[2] or ":memory:") for row in index.connection.execute("PRAGMA database_list").fetchall())
+    except sqlite3.Error:
+        return ()
+
+
+def _snapshot_ood(index: Index, base_position: int, base_sha: str = "") -> dict | None:
     """Compute conformal OOD geometry over historical snapshot vectors up to `base_position`."""
+    cache_key = (_db_identity(index), int(base_position), str(base_sha))
+    if cache_key in _OOD_CACHE:
+        _OOD_CACHE.move_to_end(cache_key)
+        cached = _OOD_CACHE[cache_key]
+        return dict(cached) if isinstance(cached, dict) else cached
     try:
         rows = index.connection.execute(
             "SELECT position, vector FROM git_advisor_snapshots WHERE position <= ? ORDER BY position ASC",
@@ -308,6 +330,7 @@ def _snapshot_ood(index: Index, base_position: int) -> dict | None:
     except Exception:
         return None
     if len(rows) < 11:
+        _OOD_CACHE[cache_key] = None
         return None
     recent = rows[-61:]
     vecs = []
@@ -317,13 +340,16 @@ def _snapshot_ood(index: Index, base_position: int) -> dict | None:
         if parsed:
             vecs.append([float(v) for v in parsed])
     if len(vecs) < 11:
+        _OOD_CACHE[cache_key] = None
         return None
     dim = len(vecs[-1])
     vecs = [v for v in vecs if len(v) == dim]
     if len(vecs) < 11:
+        _OOD_CACHE[cache_key] = None
         return None
     arr = np.asarray(vecs, dtype=np.float64)
     if arr.ndim != 2 or arr.shape[1] == 0:
+        _OOD_CACHE[cache_key] = None
         return None
     # Compress 256-d snapshot vectors into top-8 SVD axes of historical snapshots (purely causal: arr[:-1])
     hist = arr[:-1]
@@ -333,10 +359,15 @@ def _snapshot_ood(index: Index, base_position: int) -> dict | None:
     _, _, vt = np.linalg.svd(centered, full_matrices=False)
     k = min(8, vt.shape[0], hist.shape[0] - 2)
     if k < 2:
+        _OOD_CACHE[cache_key] = None
         return None
     basis = vt[:k].T
     detector = GeometryConformalAbstain(alpha=0.10, shrinkage=0.15).fit(centered @ basis)
-    return detector.score((cur - mean) @ basis)
+    result = detector.score((cur - mean) @ basis)
+    _OOD_CACHE[cache_key] = result
+    while len(_OOD_CACHE) > _OOD_CACHE_LIMIT:
+        _OOD_CACHE.popitem(last=False)
+    return dict(result)
 
 
 def advise(index: Index, intent: str, *, revision: str | None = None, scope: str = ".",
@@ -364,10 +395,15 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
     risk_report = causal_file_risk(mined, base["position"])
 
     history = CoChangeHistory.from_index(index, base["position"], scope)
+    try:
+        db_identity = tuple(str(row[2] or ":memory:") for row in index.connection.execute("PRAGMA database_list").fetchall())
+    except sqlite3.Error:
+        db_identity = ()
+    corpus_key = (db_identity, base["sha"], scope, len(docs))
     grounded = build_candidate_pool(
         graph, intent, history,
         anchors=anchors, scope=scope, pool_limit=pool_limit,
-        documents=docs, embedder=embedder,
+        documents=docs, embedder=embedder, cache_key=corpus_key,
     )
 
     ranker = _cached_ranker(index, base, scope, mined) if train_ranker else HybridImpactRanker.default()
@@ -396,7 +432,7 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
         index, graph, base["sha"], [row["path"] for row in ranked_files],
         low_confidence=grounded["grounding_confidence"] in {"low", "none"},
     )
-    ood_result = _snapshot_ood(index, int(base["position"]))
+    ood_result = _snapshot_ood(index, int(base["position"]), str(base["sha"]))
     confidence_gate = abstention_status(
         blast_radius, grounded["grounding_confidence"],
         parser_gaps=len(relevant_diagnostics), median_mover_size=median_mover,

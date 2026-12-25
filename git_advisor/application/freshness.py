@@ -1,10 +1,16 @@
 """Index staleness and git-worktree mismatch detection against the local repository."""
 
 from pathlib import Path
+import os
 import subprocess
+import time
 
 from git_advisor.core.git import Repository, decode
 from git_advisor.core.source import file_uri_path
+
+FRESHNESS_TTL_SECONDS = 2.0
+_FRESHNESS_CACHE: dict[tuple, tuple[float, dict]] = {}
+
 
 
 def _git(path: Path, *args: str, timeout: float = 2.0) -> str:
@@ -61,12 +67,44 @@ def _repo_identity(path: Path, timeout: float) -> tuple[str, Path, Path]:
     return head, top_path, common_path
 
 
+def _stat_signature(path: Path) -> tuple[int, int]:
+    try:
+        st = os.stat(path)
+        return (int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return (0, 0)
+
+
+def _freshness_key(repo_dir: Path, focus_paths, cwd: Path | None) -> tuple | None:
+    git_dir = repo_dir / ".git"
+    if not git_dir.is_dir():
+        return None
+    head_sig = _stat_signature(git_dir / "HEAD")
+    index_sig = _stat_signature(git_dir / "index")
+    if head_sig == (0, 0) or index_sig == (0, 0):
+        return None
+    cwd_key = str(Path(cwd).resolve()) if cwd is not None else ""
+    focus_sigs = tuple((str(path), _stat_signature(repo_dir / path)) for path in sorted(str(p) for p in focus_paths))
+    return (str(repo_dir.resolve()), head_sig, index_sig, focus_sigs, cwd_key)
+
+
+def clear_freshness_cache() -> None:
+    """Clear the TTL freshness cache (useful in tests)."""
+    _FRESHNESS_CACHE.clear()
+
+
 def check_index_freshness(index, focus_paths: set[str] | list[str], cwd: Path | None = None,
-                          timeout: float = 2.0) -> dict:
+                          timeout: float = 2.0, use_cache: bool = True) -> dict:
     """Compare indexed tip/focus files with the live local repository; never raises."""
     repo_dir = _local_repo_path(index)
     if repo_dir is None:
         return {"status": "detached"}
+    cache_key = _freshness_key(repo_dir, focus_paths, cwd) if use_cache else None
+    now = time.monotonic()
+    if cache_key is not None:
+        cached = _FRESHNESS_CACHE.get(cache_key)
+        if cached is not None and (now - cached[0]) <= FRESHNESS_TTL_SECONDS:
+            return dict(cached[1])
     try:
         tip = index.find(None)["sha"]
         head, top_repo, common_repo = _repo_identity(repo_dir, timeout)
@@ -130,4 +168,9 @@ def check_index_freshness(index, focus_paths: set[str] | list[str], cwd: Path | 
         report["stale_focus_files"] = stale_focus_files
     if worktree_mismatch:
         report["worktree_mismatch"] = True
+    if cache_key is not None:
+        _FRESHNESS_CACHE[cache_key] = (now, dict(report))
+        if len(_FRESHNESS_CACHE) > 64:
+            oldest = next(iter(_FRESHNESS_CACHE))
+            _FRESHNESS_CACHE.pop(oldest, None)
     return report

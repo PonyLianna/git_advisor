@@ -1,6 +1,6 @@
 """Zero-LLM natural-language intent grounding, incremental co-change, candidate pooling, and hierarchy."""
 
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from math import log
 from pathlib import PurePosixPath
 import re
@@ -19,6 +19,14 @@ from git_advisor.core.snapshots import CommitEntry, load_commit_history
 
 DEFAULT_POOL_LIMIT = 32
 DEFAULT_ANCHOR_LIMIT = 3
+CORPUS_CACHE_LIMIT = 8
+_CORPUS_CACHE: "OrderedDict[tuple, tuple[dict[str, list[str]], dict[str, list[str]], BM25Index]]" = OrderedDict()
+
+
+def clear_corpus_cache() -> None:
+    """Clear the bounded in-memory file_corpus/BM25 cache (useful in tests)."""
+    _CORPUS_CACHE.clear()
+
 BM25_K1 = 1.5
 BM25_B = 0.75
 MAX_COCHANGE_FILES = 32
@@ -442,7 +450,8 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
                          pool_limit: int = DEFAULT_POOL_LIMIT,
                          exclude_anchors: bool = False,
                          documents: dict[str, str] | None = None,
-                         embedder: DenseEmbedder | None = None) -> dict:
+                         embedder: DenseEmbedder | None = None,
+                         cache_key: tuple | None = None) -> dict:
     tracked = {node.path for node in graph.nodes.values() if node.kind == "file"}
     if not tracked:
         return {
@@ -451,8 +460,16 @@ def build_candidate_pool(graph: Graph, intent: str, history: CoChangeHistory | N
         }
 
     query_text, filters = parse_query_filters(intent)
-    tokens, symbols = file_corpus(graph, tracked, documents)
-    bm25 = BM25Index(tokens)
+    if cache_key is not None and cache_key in _CORPUS_CACHE:
+        tokens, symbols, bm25 = _CORPUS_CACHE[cache_key]
+        _CORPUS_CACHE.move_to_end(cache_key)
+    else:
+        tokens, symbols = file_corpus(graph, tracked, documents)
+        bm25 = BM25Index(tokens)
+        if cache_key is not None:
+            _CORPUS_CACHE[cache_key] = (tokens, symbols, bm25)
+            while len(_CORPUS_CACHE) > CORPUS_CACHE_LIMIT:
+                _CORPUS_CACHE.popitem(last=False)
     raw_lexical = bm25.score(query_text)
     lexical = _blend_dense_scores(query_text, sorted(tracked), tokens, raw_lexical, embedder)
     top_lex = max(lexical.values(), default=0.0)
