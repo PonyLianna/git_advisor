@@ -121,6 +121,7 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
     if packet.get("envelope", {}).get("confidence_tier"):
         compact["confidence_tier"] = packet["envelope"]["confidence_tier"]
 
+    _trim_compact_context(compact)
     raw_bytes = canonical_bytes(compact)
     full_bytes = canonical_bytes(packet)
     return compact | {
@@ -131,6 +132,48 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
         }
     }
 
+
+
+COMPACT_TOKEN_TARGET = 350
+
+
+def _trim_compact_context(compact: dict, target: int = COMPACT_TOKEN_TARGET) -> None:
+    """Trim optional detail deterministically until the compact payload fits the token budget."""
+    def over() -> bool:
+        return estimate_tokens(canonical_bytes(compact)) > target
+
+    if not over():
+        return
+    compact.pop("coverage_warnings", None)
+    files = compact.get("files") or []
+    for item in files:
+        item.pop("path_chain", None)
+    if not over():
+        return
+    for item in files:
+        item.pop("risk_hist", None)
+    if not over():
+        return
+    compact.get("gate", {}).pop("ood", None)
+    for item in files:
+        if isinstance(item.get("syms"), list):
+            item["syms"] = item["syms"][:2]
+    if not over():
+        return
+    for item in files:
+        item.pop("syms", None)
+    if not over():
+        return
+    while len(files) > 3 and over():
+        files.pop()
+    subsystems = compact.get("subsystems") or []
+    while len(subsystems) > 2 and over():
+        subsystems.pop()
+    risk = compact.get("risk") or {}
+    while isinstance(risk.get("precedents"), list) and len(risk["precedents"]) > 1 and over():
+        risk["precedents"].pop()
+    if over():
+        compact.pop("confidence_tier", None)
 
 def render_prompt_text(compact_context: dict) -> str:
     """Render a compact LLM context dict as concise Markdown for direct prompt injection."""

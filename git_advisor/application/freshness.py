@@ -86,30 +86,31 @@ def check_index_freshness(index, focus_paths: set[str] | list[str], cwd: Path | 
             diverged = True
 
     stale_focus_files: list[str] = []
-    try:
-        result = subprocess.run(
-            ["git", "--no-optional-locks", "-C", str(repo_dir), "status", "--porcelain", "-z"],
-            capture_output=True, check=False, timeout=timeout,
-        )
-        if result.returncode == 0:
-            focus = {path.replace("\\", "/") for path in focus_paths}
-            dirty = set()
-            tokens = iter(result.stdout.split(b"\0"))
-            for entry in tokens:
-                if not entry:
-                    continue
-                text = decode(entry)
-                if len(text) <= 3:
-                    continue
-                xy = text[:2]
-                dirty.add(text[3:].replace("\\", "/"))
-                if "R" in xy or "C" in xy:
-                    old_entry = next(tokens, b"")
-                    if old_entry:
-                        dirty.add(decode(old_entry).replace("\\", "/"))
-            stale_focus_files = sorted(dirty & focus)
-    except Exception:
-        pass
+    if focus_paths:
+        try:
+            result = subprocess.run(
+                ["git", "--no-optional-locks", "-C", str(repo_dir), "status", "--porcelain", "-z"],
+                capture_output=True, check=False, timeout=timeout,
+            )
+            if result.returncode == 0:
+                focus = {path.replace("\\", "/") for path in focus_paths}
+                dirty = set()
+                tokens = iter(result.stdout.split(b"\0"))
+                for entry in tokens:
+                    if not entry:
+                        continue
+                    text = decode(entry)
+                    if len(text) <= 3:
+                        continue
+                    xy = text[:2]
+                    dirty.add(text[3:].replace("\\", "/"))
+                    if "R" in xy or "C" in xy:
+                        old_entry = next(tokens, b"")
+                        if old_entry:
+                            dirty.add(decode(old_entry).replace("\\", "/"))
+                stale_focus_files = sorted(dirty & focus)
+        except Exception:
+            pass
 
     worktree_mismatch = False
     if cwd is not None:
