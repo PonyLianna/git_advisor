@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol, Sequence, runtime_checkable
+from typing import Any, Literal, Protocol, Sequence, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -95,17 +95,73 @@ class UnitOfWork(Protocol):
     @property
     def index(self) -> IndexView: ...
 
-class ExploreQuery(BaseModel):
-    """Validated read-only request contract for the composite `git_advisor_explore` use case."""
+class QueryModel(BaseModel):
+    """Base request contract shared across domain services, FastAPI, and MCP."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    query: str = ""
-    symbol: str | None = None
-    file: str | None = None
+
+class AdviseQuery(QueryModel):
+    intent: str = Field(min_length=1, description="Natural-language description of the planned change or issue.")
+    revision: str | None = None
+    scope: str = "."
+    top_k: int = Field(default=5, ge=1, le=20)
+    anchors: list[str] = Field(default_factory=list)
+    llm_context: bool = False
+    include_snippets: bool = False
+    max_tokens: int = Field(default=18000, ge=100, le=18000)
+
+
+class ExploreQuery(QueryModel):
+    """Validated read-only request contract for the composite `git_advisor_explore` use case."""
+
+    query: str = Field(default="", description="Natural-language query, symbol, or file:symbol.")
+    symbol: str | None = Field(default=None, description="Exact symbol or file:symbol to explore.")
+    file: str | None = Field(default=None, description="Optional repository-relative file filter.")
     revision: str | None = None
     scope: str = "."
     max_tokens: int = Field(default=2400, ge=200, le=18000)
-    databases: tuple[str, ...] = ()
+    databases: list[str] = Field(default_factory=list)
     workspace: str | None = None
+
+
+class OptimizeQuery(QueryModel):
+    revision: str | None = None
+    scope: str = "."
+    limit: int = Field(default=10, ge=1, le=30)
+    llm_context: bool = False
+
+
+class SelectTestsQuery(QueryModel):
+    touched_files: list[str] = Field(default_factory=list)
+    touched_symbols: list[str] = Field(default_factory=list)
+    candidate_id: str | None = None
+    intent: str = ""
+    revision: str | None = None
+    scope: str = "."
+    limit: int = Field(default=5, ge=1, le=50)
+
+
+class GateQuery(QueryModel):
+    staged: bool = False
+    files: list[str] | None = None
+    revision: str | None = None
+    scope: str = "."
+    threshold: int = Field(default=10, ge=0)
+    blast_radius_threshold: int | None = Field(default=None, ge=0)
+    risk: Literal["low", "medium", "high"] | None = None
+    strict_api: bool = False
+
+
+class VerifyRefactorQuery(QueryModel):
+    revision: str | None = None
+    scope: str = "."
+    candidate_id: str | None = None
+    edits: list[dict[str, Any]] | None = None
+    intent: str | None = None
+    test_cmd: list[str] | None = None
+    timeout: int = Field(default=120, ge=1, le=600)
+    record: bool = False
+    strict_api: bool = False
+    extra_pythonpath: list[str] = Field(default_factory=list)
 

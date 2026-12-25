@@ -135,22 +135,27 @@ def suite_digest(snapshot: Mapping[str, str]) -> str:
     return digest.hexdigest()
 
 
-def lock_protected_files(worktree: Path, rel_paths: Mapping[str, str] | list[str]) -> None:
-    """Mark protected test/config files read-only (0o444) during candidate test execution."""
-    for rel in rel_paths:
+def _set_protected_mode(paths, *, readonly: bool) -> list[str]:
+    """Apply a protected file mode to paths and return the paths changed successfully."""
+    mode = 0o444 if readonly else 0o666
+    changed: list[str] = []
+    for path in paths:
         try:
-            os.chmod(worktree / rel, 0o444)
+            os.chmod(path, mode)
+            changed.append(str(path))
         except OSError:
             continue
+    return changed
+
+
+def lock_protected_files(worktree: Path, rel_paths: Mapping[str, str] | list[str]) -> None:
+    """Mark protected test/config files read-only (0o444) during candidate test execution."""
+    _set_protected_mode((worktree / rel for rel in rel_paths), readonly=True)
 
 
 def unlock_protected_files(worktree: Path, rel_paths: Mapping[str, str] | list[str]) -> None:
     """Restore write permission (0o666) so Windows TemporaryDirectory cleanup succeeds."""
-    for rel in rel_paths:
-        try:
-            os.chmod(worktree / rel, 0o666)
-        except OSError:
-            continue
+    _set_protected_mode((worktree / rel for rel in rel_paths), readonly=False)
 
 
 def check_protected_integrity(worktree: Path, before: Mapping[str, str]) -> dict:

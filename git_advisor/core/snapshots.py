@@ -6,7 +6,17 @@ import json
 import sqlite3
 import zlib
 
+try:
+    import orjson as _orjson
+except ImportError:  # pragma: no cover - graceful stdlib fallback
+    _orjson = None
+
 from git_advisor.core.graph import Graph
+
+
+def fast_json_loads(raw: str | bytes | bytearray):
+    """Fast JSON deserialization via orjson when installed, falling back to stdlib json."""
+    return _orjson.loads(raw) if _orjson is not None else json.loads(raw)
 
 
 def _norm_scope(scope: str) -> str:
@@ -53,13 +63,13 @@ def load_graph(connection: sqlite3.Connection, raw_graph, scope: str | None = No
             blob = connection.execute("SELECT data FROM compact_graphs WHERE id = ?", (graph_id,)).fetchone()
             if blob is None:
                 raise ValueError(f"Missing compact_graphs row for id {graph_id}.")
-            cached = Graph.from_record(json.loads(zlib.decompress(blob[0])))
+            cached = Graph.from_record(fast_json_loads(zlib.decompress(blob[0])))
             if cache is not None:
                 if len(cache) >= 8:
                     cache.clear()
                 cache[graph_id] = cached
         return cached.scope(scope, hops)
-    return Graph.from_record(json.loads(raw_graph)).scope(scope, hops)
+    return Graph.from_record(fast_json_loads(raw_graph)).scope(scope, hops)
 
 
 def scoped_paths(changes: list[dict], scope: str, indexed_paths: list[str], *,
@@ -86,8 +96,8 @@ def load_commit_history(index, cutoff_position: int, scope: str = ".") -> list[C
     ).fetchall()
     commits: list[CommitEntry] = []
     for row in rows:
-        commit = json.loads(row["commit_record"])
-        changes = json.loads(row["changes"])
+        commit = fast_json_loads(row["commit_record"])
+        changes = fast_json_loads(row["changes"])
         files = scoped_paths(changes, scope, indexed_paths)
         if files:
             commits.append(CommitEntry(row["position"], row["sha"], commit["subject"], files))

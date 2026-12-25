@@ -15,7 +15,7 @@ from git_advisor.domain.notebook import MAX_NOTEBOOK_BYTES, is_notebook_noise_ch
 from git_advisor.core.git import Repository, decode, supports_syntax
 from git_advisor.core.graph import Graph, embed
 from git_advisor.extractors.scip_overlay import apply_scip_overlay, parse_scip
-from git_advisor.core.snapshots import load_graph
+from git_advisor.core.snapshots import fast_json_loads, load_graph
 
 
 SCHEMA = """
@@ -325,7 +325,7 @@ def index_identity(index: "Index") -> dict:
     first = index.connection.execute("SELECT sha FROM git_advisor_snapshots ORDER BY position LIMIT 1").fetchone()
     if stored is None or first is None:
         raise ValueError("Index a repository before running this command.")
-    settings = json.loads(stored[0])
+    settings = fast_json_loads(stored[0])
     return {"first_revision": first["sha"], "extractor": settings["extractor"], "paths": settings["paths"]}
 
 
@@ -340,13 +340,13 @@ class Index:
 
     def settings(self) -> dict:
         saved = self.connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()
-        return json.loads(saved[0]) if saved else {}
+        return fast_json_loads(saved[0]) if saved else {}
 
     def description(self) -> dict:
         settings = self.settings()
         from git_advisor.core.issues import issue_count
         return {"source": settings.get("source_name", settings.get("git_dir")), "paths": settings.get("paths", []),
-                "revisions": [json.loads(row[0]) for row in self.connection.execute(
+                "revisions": [fast_json_loads(row[0]) for row in self.connection.execute(
                     "SELECT commit_record FROM git_advisor_snapshots ORDER BY position DESC"
                 )], "issues_count": issue_count(self.connection)}
 
@@ -383,7 +383,7 @@ class Index:
     def inventory(self, revision: str | None) -> dict:
         row = self.find(revision)
         graph = self.graph(row)
-        extractor = json.loads(self.connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()[0])["extractor"]
+        extractor = fast_json_loads(self.connection.execute("SELECT settings FROM git_advisor_index WHERE id = 1").fetchone()[0])["extractor"]
         files = [node.path for node in graph.nodes.values() if node.kind == "file"]
         syntax_errors = {d["path"] for d in graph.diagnostics if d["kind"] == "syntax_error"}
         actions = Counter()
@@ -392,8 +392,8 @@ class Index:
         for record in records:
             if record["position"] > row["position"]:
                 continue
-            actions[json.loads(record["commit_record"])["action"] or "unlabeled"] += 1
-            transitions.update(change["status"][0] for change in json.loads(record["changes"]))
+            actions[fast_json_loads(record["commit_record"])["action"] or "unlabeled"] += 1
+            transitions.update(change["status"][0] for change in fast_json_loads(record["changes"]))
         return {
             "revision": row["sha"],
             "files": dict(Counter(Path(path).suffix for path in files)),

@@ -15,6 +15,9 @@ from typing import Any, Iterable
 
 import httpx
 
+from git_advisor.core.snapshots import fast_json_loads
+from git_advisor.domain.normalization import SecretRedactor
+
 SCHEMA_VERSION = "issues-v1"
 MAX_TITLE_CHARS = 500
 MAX_BODY_CHARS = 8000
@@ -27,9 +30,7 @@ _PATH_REF_RE = re.compile(
 _SIMPLE_FILE_RE = re.compile(
     r"`([A-Za-z0-9_.-]+\.(?:py|ts|tsx|js|jsx|java|cs|go|rs|c|cpp|h|rb|php|swift|kt))`")
 _SYMBOL_REF_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]{1,80})(?:\(\))?`")
-_SECRET_PATTERNS = (
-    re.compile(r"\b(gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})\b"),
-    re.compile(r"\b(sk-[A-Za-z0-9_-]{12,})\b"),
+_SECRET_KV_RE = (
     re.compile(r"(?i)\b(Authorization\s*:\s*(?:Bearer|token)\s+)([^\s`'\"]+)"),
     re.compile(r"(?i)\b((?:api[_-]?key|token|secret|password)\s*[:=]\s*)([^\s`'\"]+)"),
 )
@@ -47,26 +48,16 @@ def _now_iso() -> str:
 def _parse_ts(value: Any) -> datetime | None:
     if value is None or value == "":
         return None
-    if isinstance(value, (int, float)):
-        try:
-            return datetime.fromtimestamp(float(value), tz=timezone.utc)
-        except (OverflowError, OSError, ValueError):
-            return None
-    text = str(value).strip()
-    if not text:
-        return None
-    if text.isdigit():
-        try:
-            return datetime.fromtimestamp(int(text), tz=timezone.utc)
-        except (OverflowError, OSError, ValueError):
-            return None
     try:
+        if isinstance(value, (int, float)) or (isinstance(value, str) and value.strip().isdigit()):
+            return datetime.fromtimestamp(float(value), tz=timezone.utc)
+        text = str(value).strip()
+        if not text:
+            return None
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except (OverflowError, OSError, ValueError):
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def _iso_or_none(value: Any) -> str | None:
@@ -78,12 +69,9 @@ def _iso_or_none(value: Any) -> str | None:
 
 def redact_secrets(text: str) -> str:
     """Redact common tokens/keys while leaving enough context for retrieval."""
-    cleaned = str(text or "")
-    for pattern in _SECRET_PATTERNS:
-        if pattern.groups >= 2:
-            cleaned = pattern.sub(lambda m: m.group(1) + "[REDACTED]", cleaned)
-        else:
-            cleaned = pattern.sub("[REDACTED]", cleaned)
+    cleaned = SecretRedactor.redact(str(text or ""))
+    for pattern in _SECRET_KV_RE:
+        cleaned = pattern.sub(lambda m: m.group(1) + "[REDACTED]", cleaned)
     return cleaned
 
 
@@ -314,15 +302,12 @@ def issue_count(target: Any) -> int:
 
 
 def _decode_row(row: sqlite3.Row | tuple) -> dict[str, Any]:
-    if hasattr(row, "keys"):
-        data = {key: row[key] for key in row.keys()}
-    else:
-        data = dict(zip(_ISSUE_COLUMNS, row))
+    data = {key: row[key] for key in row.keys()} if hasattr(row, "keys") else dict(zip(_ISSUE_COLUMNS, row))
     for field, default in (("labels", []), ("files", []), ("symbols", []), ("payload", {})):
         raw = data.get(field)
         try:
-            data[field] = json.loads(raw) if isinstance(raw, str) else (raw if raw is not None else default)
-        except json.JSONDecodeError:
+            data[field] = fast_json_loads(raw) if isinstance(raw, str) else (raw if raw is not None else default)
+        except (ValueError, TypeError):
             data[field] = default
     return data
 

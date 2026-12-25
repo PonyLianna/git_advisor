@@ -88,6 +88,37 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
         if state["read_only"]:
             raise HTTPException(status_code=404, detail="This endpoint is unavailable in read-only mode.")
 
+    def resolve_local_repo(error_detail: str) -> tuple[Path, dict]:
+        from git_advisor.core.source import file_uri_path
+
+        with make_uow(read=True) as uow:
+            settings = uow.index.settings()
+        source = settings.get("source_name") or settings.get("source_key") or ""
+        if not source:
+            raise HTTPException(status_code=400, detail=error_detail)
+        local = file_uri_path(str(source))
+        repo_path = Path(local if local is not None else str(source)).expanduser()
+        if str(source).startswith("remote:") or not repo_path.exists():
+            raise HTTPException(status_code=400, detail=error_detail)
+        return repo_path, settings
+
+    def spawn_job(kind: str, task) -> JSONResponse:
+        with lock:
+            if state["job"].get("status") == "running":
+                raise HTTPException(status_code=409, detail="A repository job is already running.")
+            state["job"] = {"status": "running", "kind": kind}
+
+        def worker() -> None:
+            try:
+                outcome = {"status": "ready"} | task()
+            except Exception as error:
+                outcome = {"status": "failed", "error": str(error)}
+            with lock:
+                state["job"] = {"kind": kind} | outcome
+
+        Thread(target=worker, daemon=True).start()
+        return JSONResponse(status_code=202, content={"status": "running"})
+
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse()
@@ -195,20 +226,10 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
     def census(scope: str = ".") -> dict:
         from git_advisor.core.census import census as run_census, load_config
         from git_advisor.core.git import Repository
-        from git_advisor.core.source import file_uri_path
 
-        database = state["database"]
-        if not database.is_file():
+        if not state["database"].is_file():
             raise HTTPException(status_code=400, detail="No repository index is available.")
-        with make_uow(read=True) as uow:
-            settings = uow.index.settings()
-        source = settings.get("source_name") or settings.get("source_key")
-        if not source:
-            raise HTTPException(status_code=400, detail="The index has no source repository to scan for census.")
-        local = file_uri_path(str(source))
-        repo_path = Path(local if local is not None else str(source)).expanduser()
-        if str(source).startswith("remote:") or not repo_path.exists():
-            raise HTTPException(status_code=400, detail="Census requires a local clone of the indexed repository.")
+        repo_path, settings = resolve_local_repo("Census requires a local clone of the indexed repository.")
         repo = Repository(repo_path, allow_lazy_fetch=False)
         result = run_census(repo, "HEAD", tuple(settings.get("paths", ())))
         config = load_config(repo.path)
@@ -321,51 +342,29 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
             )
 
     @app.post("/api/verify-refactor")
-    def verify_refactor(body: VerifyRefactorRequest) -> dict:
+    def verify_refactor(body: VerifyRefactorRequest):
         require_writable()
         call_kwargs = dict(
             revision=body.revision, scope=body.scope, candidate_id=body.candidate_id, edits=body.edits,
             intent=body.intent, strict_api=body.strict_api, test_cmd=body.test_cmd,
             timeout=body.timeout, record=body.record, extra_pythonpath=body.extra_pythonpath,
         )
+        run = lambda: VerifyService(lambda: make_uow(read=not body.record)).verify(**call_kwargs)
         if body.async_run:
-            with lock:
-                if state["job"].get("status") == "running":
-                    raise HTTPException(status_code=409, detail="A repository job is already running.")
-                state["job"] = {"status": "running", "kind": "verify-refactor"}
-
-            def worker() -> None:
-                try:
-                    service = VerifyService(lambda: make_uow(read=not body.record))
-                    result = service.verify(**call_kwargs)
-                    outcome = {"status": "ready", "result": result, "verdict": result.get("verdict"),
-                               "certified": result.get("certified")}
-                except Exception as error:  # keep job state for the viewer
-                    outcome = {"status": "failed", "error": str(error)}
-                with lock:
-                    state["job"] = {"kind": "verify-refactor"} | outcome
-
-            Thread(target=worker, daemon=True).start()
-            return JSONResponse(status_code=202, content={"status": "running"})
-
-        service = VerifyService(lambda: make_uow(read=not body.record))
-        return service.verify(**call_kwargs)
+            def _task() -> dict:
+                res = run()
+                return {"result": res, "verdict": res.get("verdict"), "certified": res.get("certified")}
+            return spawn_job("verify-refactor", _task)
+        return run()
 
     @app.post("/api/exclude")
     def exclude(body: ExcludeRequest) -> dict:
         require_writable()
         from git_advisor.core.census import load_config, write_config
-        from git_advisor.core.source import file_uri_path
 
         if not body.exclude or any(not item.strip() for item in body.exclude):
             raise HTTPException(status_code=400, detail="exclude must be a list of non-empty pattern strings.")
-        with make_uow(read=True) as uow:
-            settings = uow.index.settings()
-        source = settings.get("source_name") or settings.get("source_key") or ""
-        local = file_uri_path(str(source)) or str(source)
-        repo_dir = Path(local).expanduser()
-        if str(source).startswith("remote:") or not repo_dir.exists():
-            raise HTTPException(status_code=400, detail="Applying .git-advisor.json requires a local clone of the indexed repository.")
+        repo_dir, _ = resolve_local_repo("Applying .git-advisor.json requires a local clone of the indexed repository.")
         existing = load_config(repo_dir).get("exclude", [])
         merged = list(dict.fromkeys([*existing, *[item.strip() for item in body.exclude]]))
         preview = {
@@ -391,32 +390,22 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
     @app.post("/api/reindex")
     def reindex() -> JSONResponse:
         require_writable()
-        with lock:
-            if state["job"].get("status") == "running":
-                raise HTTPException(status_code=409, detail="A repository job is already running.")
-            state["job"] = {"status": "running", "kind": "reindex"}
 
-        def worker() -> None:
-            try:
-                from git_advisor.core.source import index_source
+        def _task() -> dict:
+            from git_advisor.core.source import index_source
 
-                with make_uow(read=True) as uow:
-                    settings = uow.index.settings()
-                source = settings.get("source_name") or settings.get("source_key")
-                if not source:
-                    raise ValueError("This index has no source repository to re-index.")
-                result = index_source(state["database"], str(source), "HEAD", None, None,
-                                      tuple(settings.get("paths", ())),
-                                      excludes=tuple(settings.get("excludes", ())))
-                outcome = {"status": "ready", "commits": result["commits"],
-                           "commits_indexed": result["commits"], "reused": result.get("reused", 0)}
-            except Exception as error:
-                outcome = {"status": "failed", "error": str(error)}
-            with lock:
-                state["job"] = {"kind": "reindex"} | outcome
+            with make_uow(read=True) as uow:
+                settings = uow.index.settings()
+            source = settings.get("source_name") or settings.get("source_key")
+            if not source:
+                raise ValueError("This index has no source repository to re-index.")
+            result = index_source(state["database"], str(source), "HEAD", None, None,
+                                  tuple(settings.get("paths", ())),
+                                  excludes=tuple(settings.get("excludes", ())))
+            return {"commits": result["commits"], "commits_indexed": result["commits"],
+                    "reused": result.get("reused", 0)}
 
-        Thread(target=worker, daemon=True).start()
-        return JSONResponse(status_code=202, content={"status": "running"})
+        return spawn_job("reindex", _task)
 
     @app.post("/api/connect")
     def connect(body: ConnectRequest) -> JSONResponse:
@@ -426,26 +415,15 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
         if body.limit is not None and body.limit < 1:
             raise HTTPException(status_code=400, detail="The revision count must be a positive integer.")
 
-        def worker() -> None:
-            try:
-                result = index_source(
-                    state["database"], body.source, body.ref.strip() or "HEAD", None, body.limit,
-                    source_path_filters(body.paths),
-                )
-                outcome = {"status": "ready", "commits": result["commits"],
-                           "commits_indexed": result["commits"], "reused": result.get("reused", 0),
-                           "database": result.get("database")}
-            except Exception as error:
-                outcome = {"status": "failed", "error": str(error)}
-            with lock:
-                state["job"] = {"kind": "index"} | outcome
+        def _task() -> dict:
+            result = index_source(
+                state["database"], body.source, body.ref.strip() or "HEAD", None, body.limit,
+                source_path_filters(body.paths),
+            )
+            return {"commits": result["commits"], "commits_indexed": result["commits"],
+                    "reused": result.get("reused", 0), "database": result.get("database")}
 
-        with lock:
-            if state["job"].get("status") == "running":
-                raise HTTPException(status_code=409, detail="A repository job is already running.")
-            state["job"] = {"status": "running", "kind": "index"}
-        Thread(target=worker, daemon=True).start()
-        return JSONResponse(status_code=202, content={"status": "running"})
+        return spawn_job("index", _task)
 
     static_path = static_dir or Path(__file__).resolve().parents[2] / "viewer" / "web"
     if static_path.is_dir():

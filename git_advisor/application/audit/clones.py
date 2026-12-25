@@ -8,7 +8,6 @@ import networkx as nx
 
 from git_advisor.application.grounding import CoChangeHistory
 from git_advisor.core.graph import Graph
-from git_advisor.domain.normalization import words
 
 from .shared import (
     IGNORE_SYMBOL_NAMES,
@@ -243,88 +242,11 @@ def detect_duplicates(graph: Graph, history: CoChangeHistory | None,
                       *, scope: str = ".", limit: int = 12,
                       sources: dict[str, str] | None = None,
                       min_stmts: int = 5, min_jaccard: float = 0.50) -> list[dict]:
-    """Find structural code clones via normalized AST-body shingles (or hardened graph fallback)."""
-    if sources:
-        return _detect_duplicates_ast(
-            graph, history, sources, scope=scope, limit=limit,
-            min_stmts=min_stmts, min_jaccard=min_jaccard,
-        )
-
-    # Hardened graph-only fallback when source blobs are unavailable
-    outgoing, direct_calls, class_bases, callers, owner_of = _collect_graph_call_info(graph)
-    symbols = []
-    for node in graph.nodes.values():
-        if node.kind in NON_SYMBOL_KINDS:
-            continue
-        leaf = node.name.rsplit(".", 1)[-1]
-        if leaf in IGNORE_SYMBOL_NAMES or leaf.lower() in IGNORE_SYMBOL_NAMES or leaf.startswith(("test_", "pytest_")) or len(leaf) < 4:
-            continue
-        if _is_test_path(node.path):
-            continue
-        tokens = set(words(leaf))
-        if not tokens:
-            continue
-        symbols.append({
-            "id": node.id, "name": node.name, "leaf": leaf, "norm": _normalize_symbol(leaf),
-            "kind": node.kind, "path": node.path, "line": node.line,
-            "tokens": tokens, "callees": outgoing.get(node.id, set()),
-            "caller_count": len(callers.get(node.id, ())), "callers": callers.get(node.id, ()),
-        })
-
-    by_norm: dict[str, list[dict]] = defaultdict(list)
-    for sym in symbols:
-        by_norm[sym["norm"]].append(sym)
-    pos_by_id = {sym["id"]: idx for idx, sym in enumerate(symbols)}
-    candidate_pairs: set[tuple[int, int]] = set()
-    for group in by_norm.values():
-        if 2 <= len(group) <= 12:
-            for i in range(len(group)):
-                for j in range(i + 1, len(group)):
-                    if group[i]["path"] != group[j]["path"] and group[i]["kind"] == group[j]["kind"]:
-                        a, b = pos_by_id[group[i]["id"]], pos_by_id[group[j]["id"]]
-                        candidate_pairs.add((min(a, b), max(a, b)))
-
-    tracked = {n.path for n in graph.nodes.values() if n.kind == "file"}
-    findings = []
-    for i, j in sorted(candidate_pairs):
-        left, right = symbols[i], symbols[j]
-        if (left["id"], right["id"]) in direct_calls or (right["id"], left["id"]) in direct_calls:
-            continue
-        left_owner, right_owner = owner_of.get(left["id"]), owner_of.get(right["id"])
-        if left_owner and right_owner:
-            if (class_bases.get(left_owner, set()) & class_bases.get(right_owner, set())) or (left_owner in class_bases.get(right_owner, set())) or (right_owner in class_bases.get(left_owner, set())):
-                continue
-        callee_union = left["callees"] | right["callees"]
-        callee_j = (len(left["callees"] & right["callees"]) / len(callee_union)) if callee_union else 0.0
-        if callee_j < 0.25:
-            continue
-        cochange = history.cochange_scores((left["path"],), tracked).get(right["path"], 0.0) if history is not None else 0.0
-        similarity = 0.45 + 0.35 * callee_j + 0.20 * cochange
-        keep, retire = (left, right) if (left["caller_count"], left["path"]) >= (right["caller_count"], right["path"]) else (right, left)
-        findings.append({
-            "kind": "duplicate_symbol",
-            "detection_mode": "graph_fallback",
-            "clone_scope": "cross_file",
-            "similarity": round(min(1.0, similarity), 4),
-            "body_jaccard": None,
-            "exact_name_match": True,
-            "callee_jaccard": round(callee_j, 4),
-            "shared_callees": sorted(left["callees"] & right["callees"])[:6],
-            "cochange_affinity": round(cochange, 4),
-            "cluster_size": 2,
-            "cluster_members": [
-                {"name": keep["name"], "path": keep["path"], "line": keep["line"]},
-                {"name": retire["name"], "path": retire["path"], "line": retire["line"]},
-            ],
-            "stack_sensitive": False,
-            "refactor_strategy": "consolidate_and_retire",
-            "behavioral_warning": None,
-            "keep": {"id": keep["id"], "name": keep["name"], "path": keep["path"], "line": keep["line"], "callers": keep["caller_count"]},
-            "retire": {"id": retire["id"], "name": retire["name"], "path": retire["path"], "line": retire["line"], "callers": retire["caller_count"]},
-            "affected_call_sites": retire["callers"][:8],
-            "touched_files": sorted({keep["path"], retire["path"], *(c["path"] for c in retire["callers"])}),
-            "intent": f"Consolidate duplicate {retire['kind']} {retire['name']} in {retire['path']} into {keep['name']} in {keep['path']}",
-        })
-    findings.sort(key=lambda row: (-row["similarity"], -row["callee_jaccard"], row["retire"]["path"], row["retire"]["name"]))
-    return findings[:limit]
+    """Find structural code clones via normalized AST-body shingles (requires source blobs)."""
+    if not sources:
+        return []
+    return _detect_duplicates_ast(
+        graph, history, sources, scope=scope, limit=limit,
+        min_stmts=min_stmts, min_jaccard=min_jaccard,
+    )
 

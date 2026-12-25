@@ -26,7 +26,7 @@ from git_advisor.core.graph import Graph
 from git_advisor.core.index import Index, index_identity
 from git_advisor.domain.normalization import repo_path
 from git_advisor.extractors.python_ast import PythonGraph
-from git_advisor.core.snapshots import json_sha256
+from git_advisor.core.snapshots import fast_json_loads, json_sha256
 from git_advisor.application.audit import detect_cycles, optimize_structure
 from git_advisor.application.sandbox_guard import (
     TestTamperError,
@@ -442,43 +442,33 @@ def record_verification(database: Path, report: dict) -> str:
 def load_verifications(index: Index, *, base_sha: str | None = None, limit: int = 25,
                        include_memory: bool = False) -> list[dict]:
     """Read past verification outcomes from `git_advisor_verifications` (returns `[]` if table does not exist)."""
-    exists = index.connection.execute(
+    if not index.connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'git_advisor_verifications'"
-    ).fetchone()
-    if not exists:
+    ).fetchone():
         return []
-    if base_sha is not None:
-        rows = index.connection.execute(
-            "SELECT verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record "
-            "FROM git_advisor_verifications WHERE base_sha = ? ORDER BY recorded_at DESC LIMIT ?",
-            (base_sha, limit),
-        ).fetchall()
-    else:
-        rows = index.connection.execute(
-            "SELECT verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record "
-            "FROM git_advisor_verifications ORDER BY recorded_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+    where = " WHERE base_sha = ?" if base_sha is not None else ""
+    params = (base_sha, limit) if base_sha is not None else (limit,)
+    rows = index.connection.execute(
+        "SELECT verification_id, base_sha, scope, candidate_id, kind, verdict, recorded_at, record "
+        f"FROM git_advisor_verifications{where} ORDER BY recorded_at DESC LIMIT ?",
+        params,
+    ).fetchall()
     out = []
     for row in rows:
-        rec = json.loads(row[7])
+        rec = fast_json_loads(row[7])
         item = {
-            "verification_id": row[0],
-            "base_sha": row[1],
-            "scope": row[2],
-            "candidate_id": row[3],
-            "kind": row[4],
-            "verdict": row[5],
-            "recorded_at": row[6],
-            "intent": rec.get("intent"),
-            "graph_delta": rec.get("graph_delta"),
+            "verification_id": row[0], "base_sha": row[1], "scope": row[2],
+            "candidate_id": row[3], "kind": row[4], "verdict": row[5], "recorded_at": row[6],
+            "intent": rec.get("intent"), "graph_delta": rec.get("graph_delta"),
             "test_summary": (rec.get("candidate_tests") or {}).get("summary"),
         }
         if include_memory:
             cand_tests = rec.get("candidate_tests") or {}
-            item["reason"] = rec.get("reason")
-            item["fail_sig"] = cand_tests.get("fail_sig") or ""
-            item["applied_edits"] = rec.get("applied_edits") or []
+            item |= {
+                "reason": rec.get("reason"),
+                "fail_sig": cand_tests.get("fail_sig") or "",
+                "applied_edits": rec.get("applied_edits") or [],
+            }
             if isinstance(rec.get("l1_memory_entry"), dict):
                 item["l1_memory_entry"] = rec["l1_memory_entry"]
         out.append(item)

@@ -22,6 +22,7 @@ _STOPWORDS = frozenset(
     "you your add adding change changes implement include introduce make new update updated".split()
 )
 _CAMEL_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_WORD_RE_32 = re.compile(r"[^\W_]{2,32}")
 
 
 class PathNormalizer:
@@ -62,9 +63,12 @@ class TextNormalizer:
 
     @staticmethod
     def strip_latin_diacritics(text: str) -> str:
+        if text.isascii():
+            return text
         out: list[str] = []
         for char in text:
-            if ord(char) < 0x250:
+            code = ord(char)
+            if 0x7F < code < 0x250:
                 decomposed = unicodedata.normalize("NFKD", char)
                 out.append("".join(item for item in decomposed if unicodedata.category(item) != "Mn"))
             else:
@@ -78,11 +82,8 @@ class TextNormalizer:
     @classmethod
     def words(cls, text: str, *, limit: int = 32) -> list[str]:
         split = cls.split_identifiers(text)
-        return [
-            word
-            for word in re.findall(rf"[^\W_]{{2,{limit}}}", split)
-            if word not in _STOPWORDS
-        ]
+        tokens = _WORD_RE_32.findall(split) if limit == 32 else re.findall(rf"[^\W_]{{2,{limit}}}", split)
+        return [word for word in tokens if word not in _STOPWORDS]
 
 
 class SecretRedactor:

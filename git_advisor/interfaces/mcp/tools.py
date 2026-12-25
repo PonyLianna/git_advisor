@@ -5,10 +5,18 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import Callable, ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from git_advisor.domain.contracts import (
+    AdviseQuery,
+    ExploreQuery,
+    GateQuery,
+    OptimizeQuery,
+    SelectTestsQuery,
+    VerifyRefactorQuery,
+)
 from git_advisor.domain.normalization import PathNormalizer
 from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
@@ -17,84 +25,42 @@ class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
 
+class IndexedArgs(ToolArgs):
+    database: str | None = Field(default=None, description="Optional path to a git_advisor SQLite index.")
+
+
 class ListIndexesArgs(ToolArgs):
     root_dir: str | None = Field(default=None, description="Directory to scan for .sqlite indexes (defaults to the configured database's directory).")
     limit: int = Field(default=20, ge=1, le=50)
 
 
-class AdviseArgs(ToolArgs):
-    database: str | None = Field(default=None, description="Optional path to a git_advisor SQLite index.")
-    intent: str = Field(min_length=1, description="Natural-language description of the planned change or issue.")
-    scope: str = "."
-    revision: str | None = None
-    top_k: int = Field(default=5, ge=1, le=20)
-    anchors: list[str] = Field(default_factory=list)
+class AdviseArgs(IndexedArgs, AdviseQuery):
     llm_context: bool = True
-    include_snippets: bool = False
-    max_tokens: int = Field(default=18000, ge=100, le=18000)
     databases: list[str] = Field(default_factory=list, description="Optional sibling .sqlite indexes for zero-checkout cross-repo blast radius.")
     workspace: str | None = Field(default=None, description="Optional git-advisor-workspace.json or directory with sibling indexes.")
 
 
-class ExploreArgs(ToolArgs):
-    database: str | None = Field(default=None, description="Optional path to a git_advisor SQLite index.")
-    query: str = Field(default="", description="Natural-language query, symbol, or file:symbol.")
-    symbol: str | None = Field(default=None, description="Exact symbol or file:symbol to explore.")
-    file: str | None = Field(default=None, description="Optional repository-relative file filter.")
-    revision: str | None = None
-    scope: str = "."
-    max_tokens: int = Field(default=2400, ge=200, le=18000)
-    databases: list[str] = Field(default_factory=list)
-    workspace: str | None = None
+class ExploreArgs(IndexedArgs, ExploreQuery):
+    pass
 
 
-class OptimizeStructureArgs(ToolArgs):
-    database: str | None = None
-    scope: str = "."
-    revision: str | None = None
-    limit: int = Field(default=10, ge=1, le=30)
+class OptimizeStructureArgs(IndexedArgs, OptimizeQuery):
     llm_context: bool = True
 
 
-class SelectTestsArgs(ToolArgs):
-    database: str | None = None
-    touched_files: list[str] = Field(default_factory=list)
-    touched_symbols: list[str] = Field(default_factory=list)
-    candidate_id: str | None = None
-    intent: str = ""
-    scope: str = "."
-    revision: str | None = None
-    limit: int = Field(default=5, ge=1, le=50)
+class SelectTestsArgs(IndexedArgs, SelectTestsQuery):
+    pass
 
 
-class GateArgs(ToolArgs):
-    database: str | None = None
-    files: list[str] | None = None
-    staged: bool = False
-    scope: str = "."
-    revision: str | None = None
-    threshold: int = Field(default=10, ge=0)
-    blast_radius_threshold: int | None = Field(default=None, ge=0)
+class GateArgs(IndexedArgs, GateQuery):
     risk: str | None = None
-    strict_api: bool = False
 
 
-class VerifyRefactorArgs(ToolArgs):
-    database: str | None = None
-    candidate_id: str | None = None
-    edits: list[dict[str, Any]] | None = None
-    intent: str | None = None
-    strict_api: bool = False
-    scope: str = "."
-    revision: str | None = None
-    test_cmd: list[str] | None = None
-    timeout: int = Field(default=120, ge=1, le=600)
-    record: bool = False
-    extra_pythonpath: list[str] = Field(default_factory=list)
+class VerifyRefactorArgs(IndexedArgs, VerifyRefactorQuery):
+    pass
 
 
-class AgentLoopArgs(ToolArgs):
-    database: str | None = None
+class AgentLoopArgs(IndexedArgs):
     candidate_id: str | None = None
     scope: str = "."
     revision: str | None = None
@@ -121,6 +87,7 @@ class RecoverableToolGuidance(ValueError):
 
 
 A = TypeVar("A", bound=ToolArgs)
+IA = TypeVar("IA", bound=IndexedArgs)
 
 
 def _resolve_db(args: ToolArgs, context: ToolContext) -> Path:
@@ -199,6 +166,23 @@ class BaseTool(ABC, Generic[A]):
     def execute(self, args: A, context: ToolContext) -> dict: ...
 
 
+class IndexedTool(BaseTool[IA], ABC):
+    """Base MCP tool that resolves the SQLite index, validates scope, and provides a UoW factory."""
+
+    def _uow_read_only(self, args: IA) -> bool:
+        return self.read_only
+
+    def execute(self, args: IA, context: ToolContext) -> dict:
+        db = _resolve_db(args, context)
+        scope = PathNormalizer.normalize(getattr(args, "scope", "."))
+        _check_scope(db, getattr(args, "revision", None), scope)
+        ro = self._uow_read_only(args)
+        return self.run(args, scope, lambda: SqlAlchemyUoW(db, read_only=ro))
+
+    @abstractmethod
+    def run(self, args: IA, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict: ...
+
+
 class ListIndexesTool(BaseTool[ListIndexesArgs]):
     name = "git_advisor_list_indexes"
     description = "List available git_advisor SQLite indexes under a directory (with repo source, snapshot count, and tip SHA) so you can pass any index to the other tools via `database`."
@@ -213,7 +197,6 @@ class ListIndexesTool(BaseTool[ListIndexesArgs]):
             root = Path(".").resolve()
         if not root.is_dir():
             raise ValueError(f"Directory not found: {root}")
-        found: list[dict] = []
         from git_advisor.application.federation import list_workspace_indexes
 
         found = list_workspace_indexes(root, limit=args.limit)
@@ -225,19 +208,15 @@ class ListIndexesTool(BaseTool[ListIndexesArgs]):
         }
 
 
-class AdviseTool(BaseTool[AdviseArgs]):
+class AdviseTool(IndexedTool[AdviseArgs]):
     name = "git_advisor_advise"
     description = "Forecast affected files, blast radius, and shift-aware regression risk from a natural-language change intent."
     input_model = AdviseArgs
 
-    def execute(self, args: AdviseArgs, context: ToolContext) -> dict:
+    def run(self, args: AdviseArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.advise import AdviseService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        service = AdviseService(lambda: SqlAlchemyUoW(db, read_only=True))
-        result = service.advise(
+        result = AdviseService(uow_factory).advise(
             args.intent, revision=args.revision, scope=scope, top_k=args.top_k,
             anchors=tuple(args.anchors), include_llm_context=args.llm_context,
             include_snippets=args.include_snippets, max_tokens=args.max_tokens,
@@ -246,112 +225,97 @@ class AdviseTool(BaseTool[AdviseArgs]):
         return result["llm_context"] if args.llm_context else result
 
 
-class ExploreTool(BaseTool[ExploreArgs]):
+class ExploreTool(IndexedTool[ExploreArgs]):
     name = "git_advisor_explore"
     description = "Single-call code navigation: ranked definitions with numbered snippets, 1-2 hop callers/callees, local + cross-repo blast radius, and minimal test hints."
     input_model = ExploreArgs
 
-    def execute(self, args: ExploreArgs, context: ToolContext) -> dict:
+    def run(self, args: ExploreArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.explore import ExploreService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        service = ExploreService(lambda: SqlAlchemyUoW(db, read_only=True))
-        return service.explore(
+        return ExploreService(uow_factory).explore(
             query=args.query, symbol=args.symbol, file=args.file, revision=args.revision,
             scope=scope, max_tokens=args.max_tokens, databases=tuple(args.databases),
             workspace=args.workspace,
         )
 
 
-class OptimizeStructureTool(BaseTool[OptimizeStructureArgs]):
+class OptimizeStructureTool(IndexedTool[OptimizeStructureArgs]):
     name = "git_advisor_optimize_structure"
     description = "Detect AST-body code clones, unreferenced dead functions, misplaced files, and import cycles, ranked by risk-adjusted utility."
     input_model = OptimizeStructureArgs
 
-    def execute(self, args: OptimizeStructureArgs, context: ToolContext) -> dict:
+    def run(self, args: OptimizeStructureArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.audit.service import AuditService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        result = AuditService(lambda: SqlAlchemyUoW(db, read_only=True)).optimize(
+        result = AuditService(uow_factory).optimize(
             revision=args.revision, scope=scope, limit=args.limit, include_llm_context=args.llm_context,
         )
         return result["llm_context"] if args.llm_context else result
 
 
-class SelectTestsTool(BaseTool[SelectTestsArgs]):
+class SelectTestsTool(IndexedTool[SelectTestsArgs]):
     name = "git_advisor_select_tests"
     description = "Select minimal targeted regression test files covering touched files, symbols, or an optimize-structure candidate ID."
     input_model = SelectTestsArgs
 
-    def execute(self, args: SelectTestsArgs, context: ToolContext) -> dict:
+    def run(self, args: SelectTestsArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.test_selector import TestSelectorService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        return TestSelectorService(lambda: SqlAlchemyUoW(db, read_only=True)).select(
+        return TestSelectorService(uow_factory).select(
             touched_files=tuple(args.touched_files), touched_symbols=tuple(args.touched_symbols),
             candidate_id=args.candidate_id, intent=args.intent, revision=args.revision,
             scope=scope, limit=args.limit,
         )
 
 
-class GateTool(BaseTool[GateArgs]):
+class GateTool(IndexedTool[GateArgs]):
     name = "git_advisor_gate"
     description = "Fast deterministic pre-commit gate (no tests): returns PASS | WARN | BLOCK for staged or listed changed files using new cycles, public API breakage, risk, and blast radius."
     input_model = GateArgs
 
-    def execute(self, args: GateArgs, context: ToolContext) -> dict:
+    def run(self, args: GateArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.gate import GateService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
         threshold = args.blast_radius_threshold if args.blast_radius_threshold is not None else args.threshold
-        return GateService(lambda: SqlAlchemyUoW(db, read_only=True)).gate(
+        return GateService(uow_factory).gate(
             staged=args.staged, files=tuple(args.files or ()), revision=args.revision, scope=scope,
             threshold=threshold, risk=args.risk, strict_api=args.strict_api,
         )
 
 
-class VerifyRefactorTool(BaseTool[VerifyRefactorArgs]):
+class VerifyRefactorTool(IndexedTool[VerifyRefactorArgs]):
     name = "git_advisor_verify_refactor"
     description = "Verify proposed refactoring edits in a clean isolated git-archive checkout against targeted tests and live dependency graph deltas."
     input_model = VerifyRefactorArgs
     read_only = False
 
-    def execute(self, args: VerifyRefactorArgs, context: ToolContext) -> dict:
+    def _uow_read_only(self, args: VerifyRefactorArgs) -> bool:
+        return not args.record
+
+    def run(self, args: VerifyRefactorArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.verifier import VerifyService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        service = VerifyService(lambda: SqlAlchemyUoW(db, read_only=not args.record))
-        return service.verify(
+        return VerifyService(uow_factory).verify(
             revision=args.revision, scope=scope, candidate_id=args.candidate_id, edits=args.edits,
             intent=args.intent, strict_api=args.strict_api, test_cmd=args.test_cmd, timeout=args.timeout,
             record=args.record, extra_pythonpath=args.extra_pythonpath,
         )
 
 
-class AgentLoopTool(BaseTool[AgentLoopArgs]):
+class AgentLoopTool(IndexedTool[AgentLoopArgs]):
     name = "git_advisor_agent_loop"
     description = "Run a bounded Propose -> Verify -> Refine loop on a structural candidate and return edits ONLY if CERTIFIED_SAFE."
     input_model = AgentLoopArgs
     read_only = False
 
-    def execute(self, args: AgentLoopArgs, context: ToolContext) -> dict:
+    def _uow_read_only(self, args: AgentLoopArgs) -> bool:
+        return not args.record
+
+    def run(self, args: AgentLoopArgs, scope: str, uow_factory: Callable[[], SqlAlchemyUoW]) -> dict:
         from git_advisor.application.verifier import VerifyService
 
-        db = _resolve_db(args, context)
-        scope = PathNormalizer.normalize(args.scope)
-        _check_scope(db, args.revision, scope)
-        service = VerifyService(lambda: SqlAlchemyUoW(db, read_only=not args.record))
-        return service.agent_loop(
+        return VerifyService(uow_factory).agent_loop(
             revision=args.revision, scope=scope, candidate_id=args.candidate_id,
             ollama_model=args.ollama_model, max_attempts=args.max_attempts, test_cmd=args.test_cmd,
             record=args.record,

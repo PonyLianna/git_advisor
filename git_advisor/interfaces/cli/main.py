@@ -37,6 +37,17 @@ def _uow(database: Path, *, read_only: bool = True):
     return SqlAlchemyUoW(database, read_only=read_only)
 
 
+def _save_or_return(result: dict, output: Path | None, keys: tuple[str, ...], extra: dict | None = None) -> dict:
+    if output is None:
+        return result
+    from git_advisor.core.artifacts import write_record
+
+    summary = {k: result[k] for k in keys if k in result}
+    if extra:
+        summary |= extra
+    return write_record(output, result) | summary
+
+
 @app.command("index")
 def index_command(
     ctx: typer.Context,
@@ -77,6 +88,7 @@ def sync_command(
 
 
 @app.command("issues-import")
+@app.command("import-issues")
 def issues_import_command(
     ctx: typer.Context,
     path: Path = typer.Argument(...),
@@ -87,16 +99,8 @@ def issues_import_command(
     return import_issues_jsonl(database, path, source=source)
 
 
-@app.command("import-issues")
-def import_issues_alias_command(
-    ctx: typer.Context,
-    path: Path = typer.Argument(...),
-    source: str | None = typer.Option(None, "--source"),
-) -> dict:
-    return issues_import_command(ctx, path, source)
-
-
 @app.command("issues-fetch")
+@app.command("fetch-issues")
 def issues_fetch_command(
     ctx: typer.Context,
     repo: str = typer.Argument(...),
@@ -109,18 +113,6 @@ def issues_fetch_command(
     from git_advisor.core.issues import import_github_issues
     return import_github_issues(database, repo, state=state, max_pages=max_pages,
                                 include_prs=not no_prs, token=token)
-
-
-@app.command("fetch-issues")
-def fetch_issues_alias_command(
-    ctx: typer.Context,
-    repo: str = typer.Argument(...),
-    state: str = typer.Option("all", "--state"),
-    max_pages: int = typer.Option(10, "--max-pages"),
-    token: str | None = typer.Option(None, "--token"),
-    no_prs: bool = typer.Option(False, "--no-prs"),
-) -> dict:
-    return issues_fetch_command(ctx, repo, state, max_pages, token, no_prs)
 
 
 @app.command("census")
@@ -162,18 +154,12 @@ def advise_command(
     )
     if llm_context and output is None:
         return result["llm_context"]
-    if output is not None:
-        from git_advisor.core.artifacts import write_record
-
-        saved = write_record(output, result)
-        return saved | {
-            "schema": result["schema"], "base_sha": result["base_sha"],
-            "packet_sha256": result["packet_sha256"],
-            "confidence_gate": result["confidence_gate"],
-            "problem_risk_level": result["problem_risk"]["level"],
-            "top_files": [row["path"] for row in result["impact"]["files"]],
-        }
-    return result
+    return _save_or_return(
+        result, output,
+        ("schema", "base_sha", "packet_sha256", "confidence_gate"),
+        {"problem_risk_level": result["problem_risk"]["level"],
+         "top_files": [row["path"] for row in result["impact"]["files"]]},
+    )
 
 
 @app.command("mine-outcomes")
@@ -186,17 +172,14 @@ def mine_outcomes_command(
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
     database = _database(ctx, "mine-outcomes")
-    from git_advisor.core.artifacts import write_record
-
     if cache:
         from git_advisor.application.outcomes import cache_outcomes
-
         result = cache_outcomes(database, scope, through, horizon=horizon)
     else:
         from git_advisor.application.advise import AdviseService
         result = AdviseService(lambda: _uow(database)).mine_outcomes(scope=scope, through=through, horizon=horizon)
     if output is not None:
-        return write_record(output, result) | {"schema": result["schema"], "summary": result["summary"]}
+        return _save_or_return(result, output, ("schema", "summary"))
     if cache:
         return {"schema": result["schema"], "cached": True, "summary": result["summary"]}
     return result
@@ -213,7 +196,6 @@ def benchmark_outcomes_command(
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
     database = _database(ctx, "benchmark-outcomes")
-    from git_advisor.core.artifacts import write_record
     from git_advisor.application.risk_model import benchmark_outcomes
 
     with _uow(database) as uow:
@@ -221,9 +203,7 @@ def benchmark_outcomes_command(
             uow.index, scope, through=through, horizon=horizon, train_fraction=train_fraction,
             max_cases=max_cases,
         )
-    if output is not None:
-        return write_record(output, result) | {"schema": result["schema"], "methods": result["methods"]}
-    return result
+    return _save_or_return(result, output, ("schema", "methods"))
 
 
 @app.command("optimize-structure")
@@ -243,11 +223,7 @@ def optimize_structure_command(
     )
     if llm_context and output is None:
         return result["llm_context"]
-    if output is not None:
-        from git_advisor.core.artifacts import write_record
-
-        return write_record(output, result) | {"schema": result["schema"], "summary": result["summary"]}
-    return result
+    return _save_or_return(result, output, ("schema", "summary"))
 
 
 def _parse_test_cmd(value: str | None) -> list[str] | None:
@@ -286,14 +262,7 @@ def verify_refactor_command(
         repository=repo, extra_pythonpath=list(extra_pythonpath or ()),
         auto_select_tests=not no_auto_tests, max_selected_tests=max_tests,
     )
-    if output is not None:
-        from git_advisor.core.artifacts import write_record
-
-        return write_record(output, result) | {
-            "schema": result["schema"], "verdict": result["verdict"],
-            "certified": result["certified"], "reason": result["reason"],
-        }
-    return result
+    return _save_or_return(result, output, ("schema", "verdict", "certified", "reason"))
 
 
 @app.command("select-tests")
@@ -314,15 +283,7 @@ def select_tests_command(
         touched_files=tuple(file or ()), touched_symbols=tuple(symbol or ()), candidate_id=candidate,
         intent=intent, revision=revision, scope=scope, limit=limit,
     )
-    if output is not None:
-        from git_advisor.core.artifacts import write_record
-
-        return write_record(output, result) | {
-            "schema": result["schema"], "selected_count": result["selected_count"],
-            "suite_reduction_pct": result["suite_reduction_pct"],
-            "recommended_command": result["recommended_command"],
-        }
-    return result
+    return _save_or_return(result, output, ("schema", "selected_count", "suite_reduction_pct", "recommended_command"))
 
 
 @app.command("agent-loop")
@@ -354,14 +315,7 @@ def agent_loop_command(
         auto_select_tests=not no_auto_tests, max_selected_tests=max_tests,
         extra_pythonpath=list(extra_pythonpath or ()),
     )
-    if output is not None:
-        from git_advisor.core.artifacts import write_record
-
-        return write_record(output, result) | {
-            "schema": result["schema"], "status": result["status"], "certified": result["certified"],
-            "attempts_used": result["attempts_used"], "final_verdict": result["final_verdict"],
-        }
-    return result
+    return _save_or_return(result, output, ("schema", "status", "certified", "attempts_used", "final_verdict"))
 
 
 @app.command("gate")
@@ -569,11 +523,9 @@ def run(argv: list[str] | None = None) -> int:
     if command is not None and command not in PRODUCT_COMMANDS:
         print(f"git_advisor: unknown command {command!r}", file=sys.stderr)
         return 1
-    import typer as _typer
-
     try:
         result = app(args=args, prog_name="git_advisor", standalone_mode=False)
-    except _typer.Exit as exc:
+    except typer.Exit as exc:
         return int(exc.exit_code)
     except Exception as exc:  # keep the legacy one-line stderr contract
         print(f"git_advisor: {exc}", file=sys.stderr)
