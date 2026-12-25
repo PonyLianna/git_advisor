@@ -38,6 +38,7 @@ from git_advisor.application.sandbox_guard import (
     unlock_protected_files,
 )
 from git_advisor.application.test_selector import select_tests
+from git_advisor.application.witness import TAG_PASS
 from git_advisor.application.trace_memory import normalize_traceback, parse_test_output
 
 
@@ -461,6 +462,7 @@ def load_verifications(index: Index, *, base_sha: str | None = None, limit: int 
             "candidate_id": row[3], "kind": row[4], "verdict": row[5], "recorded_at": row[6],
             "intent": rec.get("intent"), "graph_delta": rec.get("graph_delta"),
             "test_summary": (rec.get("candidate_tests") or {}).get("summary"),
+            "provenance": rec.get("provenance") or "",
         }
         if include_memory:
             cand_tests = rec.get("candidate_tests") or {}
@@ -664,6 +666,7 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         "intent": intent,
         "verdict": verdict,
         "certified": verdict == "CERTIFIED_SAFE",
+        "provenance": TAG_PASS if verdict == "CERTIFIED_SAFE" else "",
         "reason": reason,
         "predicted_outcome": selected_candidate["predicted_outcome"] if selected_candidate is not None else None,
         "applied_edits": applied,
@@ -729,7 +732,8 @@ class VerifyService(DomainService):
                    max_attempts: int = 3, test_cmd: list[str] | None = None, timeout: int = 120,
                    record: bool = False, repository: Path | None = None,
                    extra_pythonpath: list[str] | None = None,
-                   auto_select_tests: bool = True, max_selected_tests: int = 5) -> dict[str, Any]:
+                   auto_select_tests: bool = True, max_selected_tests: int = 5,
+                   memory_hub: Path | None = None) -> dict[str, Any]:
         from git_advisor.application.agent_loop import run_agent_loop
 
         with self.uow_factory() as uow:
@@ -748,6 +752,7 @@ class VerifyService(DomainService):
                 extra_pythonpath=tuple(extra_pythonpath or ()),
                 auto_select_tests=auto_select_tests,
                 max_selected_tests=max_selected_tests,
+                memory_hub=memory_hub,
             )
             if record and report.get("final_verification") is not None:
                 report["final_verification"]["verification_id"] = uow.verifications.add(

@@ -17,6 +17,8 @@ from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.application.context_pack import estimate_tokens
 from git_advisor.application.audit import _load_repo_sources, optimize_structure
+from git_advisor.application.memory_hub import MemoryHub
+from git_advisor.application.witness import QUARANTINED, TAG_PASS, TAG_REPAIR
 from git_advisor.application.trace_memory import (
     compare_progress,
     extract_patch_strategy,
@@ -185,7 +187,8 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
                    repo_path_override: Path | None = None,
                    extra_pythonpath: tuple[str, ...] = (),
                    setup_files: dict[str, str] | None = None,
-                   record_db: Path | None = None) -> dict:
+                   record_db: Path | None = None,
+                   memory_hub: Path | None = None) -> dict:
     """Run a bounded Propose -> Verify -> Refine loop and emit edits ONLY when `CERTIFIED_SAFE`."""
     if type(max_attempts) is not int or max_attempts < 1 or max_attempts > 10:
         raise ValueError("max_attempts must be an integer between 1 and 10.")
@@ -225,6 +228,7 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
     first_fail_sig = ""
     early_stopped_duplicate = False
     past_verifications: list[dict] | None = None
+    hub = MemoryHub(memory_hub) if memory_hub is not None else None
 
     for attempt_num in range(1, max_attempts + 1):
         # 2-stage fast-first: attempt 1 stays lean; on retry (attempt >= 2) query CRC-gated L1 memory.
@@ -240,6 +244,21 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
                 kind=candidate["kind"],
                 limit=3,
             )
+            if hub is not None:
+                hub_retrieved = hub.retrieve(
+                    fail_sig=last_sig,
+                    query_text=f"{candidate['kind']} {candidate['intent']} {attempts[-1].get('reason', '')}",
+                    kind=candidate["kind"],
+                    limit=3,
+                )
+                if retrieved["positive_rules"] or retrieved["anti_precedents"]:
+                    retrieved = {
+                        **retrieved,
+                        "positive_rules": [*retrieved["positive_rules"], *hub_retrieved["positive_rules"]][:3],
+                        "anti_precedents": [*retrieved["anti_precedents"], *hub_retrieved["anti_precedents"]][:3],
+                    }
+                elif hub_retrieved["positive_rules"] or hub_retrieved["anti_precedents"]:
+                    retrieved = hub_retrieved
             if retrieved["positive_rules"] or retrieved["anti_precedents"]:
                 l1_memory = retrieved
 
@@ -312,6 +331,8 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
             record_db=None,
             allow_test_edits=False,
         )
+        if ver.get("certified"):
+            ver["provenance"] = TAG_REPAIR if attempt_num >= 2 else TAG_PASS
         final_verification = ver
         cand_tests = ver.get("candidate_tests") or {}
         tb_sum = cand_tests.get("tb_summary")
@@ -333,6 +354,7 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
             "edits": proposed_edits,
             "verdict": ver["verdict"],
             "certified": ver["certified"],
+            "provenance": ver.get("provenance") or "",
             "progress": progress,
             "reason": ver["reason"],
             "graph_delta": ver["graph_delta"],
@@ -376,6 +398,12 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
                 intent=candidate["intent"],
             ),
         }
+
+    if hub is not None and final_verification is not None and final_verification.get("certified"):
+        provenance = str(final_verification.get("provenance") or TAG_PASS)
+        if provenance not in QUARANTINED:
+            repo_name = str(index.settings().get("source_name") or index.settings().get("git_dir") or "")
+            hub.ingest_verification(final_verification, repo=repo_name)
 
     if record_db is not None and final_verification is not None:
         final_verification["verification_id"] = record_verification(record_db, final_verification)

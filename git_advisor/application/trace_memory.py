@@ -17,6 +17,8 @@ import math
 import re
 from typing import Any, Iterable, Mapping
 
+from git_advisor.application.witness import QUARANTINED
+
 STAGE_RANK: dict[str, int] = {
     "syntax": 0,
     "runtime": 1,
@@ -40,6 +42,7 @@ _HEX_RE = re.compile(r"0x[0-9a-fA-F]+")
 _LINE_NO_RE = re.compile(r"\bline\s+\d+\b", re.IGNORECASE)
 _NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
 _QUOTED_RE = re.compile(r"(['\"])(?:\\.|[^\\])*?\1")
+_DEF_NAME_RE = re.compile(r"\bdef\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 
 @dataclass(frozen=True)
@@ -267,8 +270,20 @@ def _jaccard(a: Counter[str], b: Counter[str]) -> float:
     return len(sa & sb) / len(sa | sb)
 
 
+def mask_function_name(text: str) -> str:
+    """Mask the primary `def <name>` identifier to `__fn__` so function names do not leak into similarity."""
+    raw = str(text or "")
+    match = _DEF_NAME_RE.search(raw)
+    if not match:
+        return raw
+    fn = match.group(1)
+    return re.sub(r"\b" + re.escape(fn) + r"\b", "__fn__", raw)
+
+
 def trace_similarity(sig_a: str, sig_b: str) -> float:
     """Compute structural similarity in [0, 1] between two normalized traceback signatures."""
+    sig_a = mask_function_name(str(sig_a or ""))
+    sig_b = mask_function_name(str(sig_b or ""))
     if not sig_a or not sig_b:
         return 0.0
     if sig_a == sig_b:
@@ -324,6 +339,7 @@ def retrieve_l1_memory(
     kind: str = "",
     calibrator: ConformalAbstainCalibrator | None = None,
     limit: int = 3,
+    include_quarantined: bool = False,
 ) -> dict[str, Any]:
     """Retrieve CRC-gated certified strategies and rejected anti-precedents from past verifications."""
     cal = calibrator or ConformalAbstainCalibrator()
@@ -334,6 +350,9 @@ def retrieve_l1_memory(
     for rec in records:
         verdict = str(rec.get("verdict") or "")
         mem = rec.get("l1_memory_entry") if isinstance(rec.get("l1_memory_entry"), Mapping) else {}
+        provenance = str(rec.get("provenance") or mem.get("provenance") or "")
+        if provenance in QUARANTINED and not include_quarantined:
+            continue
         rec_sig = str(mem.get("fail_sig") or rec.get("fail_sig") or "")
         rec_intent = str(rec.get("intent") or "")
         rec_kind = str(rec.get("kind") or "")
@@ -356,6 +375,8 @@ def retrieve_l1_memory(
             "verification_id": rec.get("verification_id"),
             "verdict": verdict,
             "kind": rec_kind,
+            "provenance": provenance,
+            "repo": rec.get("repo") or "",
             "score": score,
             "fail_sig": rec_sig,
             "strategy_abs": strategy,

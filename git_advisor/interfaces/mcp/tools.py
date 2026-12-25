@@ -68,6 +68,7 @@ class AgentLoopArgs(IndexedArgs):
     max_attempts: int = Field(default=3, ge=1, le=10)
     test_cmd: list[str] | None = None
     record: bool = True
+    memory_hub: str | None = None
 
 
 @dataclass(frozen=True)
@@ -319,6 +320,7 @@ class AgentLoopTool(IndexedTool[AgentLoopArgs]):
             revision=args.revision, scope=scope, candidate_id=args.candidate_id,
             ollama_model=args.ollama_model, max_attempts=args.max_attempts, test_cmd=args.test_cmd,
             record=args.record,
+            memory_hub=Path(args.memory_hub) if args.memory_hub else None,
         )
 
 

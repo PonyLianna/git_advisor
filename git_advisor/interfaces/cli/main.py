@@ -303,6 +303,7 @@ def agent_loop_command(
     repo: Path | None = typer.Option(None, "--repo"),
     extra_pythonpath: list[str] | None = typer.Option(None, "--extra-pythonpath"),
     record: bool = typer.Option(False, "--record"),
+    memory_hub: Path | None = typer.Option(None, "--memory-hub"),
     output: Path | None = typer.Option(None, "--output"),
 ) -> dict:
     from git_advisor.application.verifier import VerifyService
@@ -313,7 +314,7 @@ def agent_loop_command(
         ollama_port=ollama_port, ollama_timeout=ollama_timeout, max_attempts=max_attempts,
         test_cmd=_parse_test_cmd(test_cmd), timeout=timeout, record=record, repository=repo,
         auto_select_tests=not no_auto_tests, max_selected_tests=max_tests,
-        extra_pythonpath=list(extra_pythonpath or ()),
+        extra_pythonpath=list(extra_pythonpath or ()), memory_hub=memory_hub,
     )
     return _save_or_return(result, output, ("schema", "status", "certified", "attempts_used", "final_verdict"))
 
