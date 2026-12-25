@@ -16,7 +16,7 @@ PRODUCT_COMMANDS = {
     "index", "census", "advise", "mine-outcomes", "benchmark-outcomes", "optimize-structure",
     "verify-refactor", "select-tests", "agent-loop", "gate", "report", "graph", "diff",
     "embed", "trajectory", "history", "inventory", "install", "mcp-serve", "view",
-    "issues-import", "issues-fetch", "import-issues", "fetch-issues", "explore", "sync",
+    "issues-import", "issues-fetch", "import-issues", "fetch-issues", "explore", "sync", "consolidate",
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode="markdown")
@@ -85,6 +85,24 @@ def sync_command(
     return IndexingService(lambda: _uow(database, read_only=False)).sync(
         database, repo, ref=ref, scip=scip, cache_outcomes=cache_outcomes,
     )
+
+
+@app.command("consolidate")
+def consolidate_command(
+    ctx: typer.Context,
+    scope: str = typer.Option(".", "--scope"),
+    prune_quarantined: bool = typer.Option(True, "--prune-quarantined/--no-prune-quarantined"),
+    recalibrate_ranker: bool = typer.Option(True, "--recalibrate-ranker/--no-recalibrate-ranker"),
+    output: Path | None = typer.Option(None, "--output"),
+) -> dict:
+    from git_advisor.application.consolidate import consolidate
+
+    database = _database(ctx, "consolidate")
+    result = consolidate(
+        database, scope=scope, prune_quarantined=prune_quarantined,
+        recalibrate_ranker=recalibrate_ranker,
+    )
+    return _save_or_return(result, output, ("schema", "status", "verification_memory", "ranker_recalibration"))
 
 
 @app.command("issues-import")

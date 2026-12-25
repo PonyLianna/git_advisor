@@ -217,3 +217,133 @@ def evaluate_paired(
         "ville_rejects": eproc.rejects,
         "budget_parity": parity,
     }
+
+
+_INERT_FILLER_PAD = (
+    "Scaffolding paragraph of matched length. It names no function, file, library, or repair, "
+    "and carries no verified content, so it tests only second-attempt prefix diversity. "
+)
+
+
+def make_inert_filler(target_chars: int) -> str:
+    """Return inert prose of exactly `target_chars` length without code or identifiers."""
+    target = max(0, int(target_chars))
+    if target == 0:
+        return ""
+    repeats = (target // len(_INERT_FILLER_PAD)) + 2
+    return (_INERT_FILLER_PAD * repeats)[:target]
+
+
+def _get(row: Any, key: str, default: Any = None) -> Any:
+    if isinstance(row, Mapping):
+        return row.get(key, default)
+    return getattr(row, key, default)
+
+
+def _slice_stats(rows: list[Any]) -> dict[str, Any]:
+    total = len(rows)
+    base_pass = sum(1 for row in rows if bool(_get(row, "base_passed", False)))
+    l1_attempted = sum(1 for row in rows if bool(_get(row, "l1_attempted", False)))
+    l1_rescued = sum(1 for row in rows if bool(_get(row, "l1_rescued", False)) and bool(_get(row, "l1_attempted", False)))
+    l1_abstained = sum(1 for row in rows if bool(_get(row, "l1_abstained", False)))
+    think_attempted = sum(1 for row in rows if bool(_get(row, "think_attempted", False)))
+    think_rescued = sum(1 for row in rows if bool(_get(row, "think_rescued", False)) and bool(_get(row, "think_attempted", True)))
+    think_at_cap = sum(1 for row in rows if bool(_get(row, "think_at_cap", False)))
+    adapter_attempted = sum(1 for row in rows if bool(_get(row, "adapter_attempted", False)))
+    adapter_rescued = sum(1 for row in rows if bool(_get(row, "adapter_rescued", False)))
+    total_pass = sum(1 for row in rows if bool(_get(row, "passed", False)))
+    at_cap = sum(1 for row in rows if bool(_get(row, "at_cap", False)))
+    return {
+        "n": total,
+        "total_pass": total_pass,
+        "total_rate": round(total_pass / max(1, total), 4),
+        "stage1_base": {"pass": base_pass, "n": total, "rate": round(base_pass / max(1, total), 4)},
+        "stage2_l1": {
+            "n10": l1_rescued,
+            "attempted": l1_attempted,
+            "abstained": l1_abstained,
+            "rate_on_attempted": round(l1_rescued / l1_attempted, 4) if l1_attempted else 0.0,
+        },
+        "stage3_think_fallback": {
+            "n10": think_rescued,
+            "attempted": think_attempted,
+            "rate_on_attempted": round(think_rescued / think_attempted, 4) if think_attempted else 0.0,
+            "stage3_at_cap": think_at_cap,
+            "stage3_at_cap_rate": round(think_at_cap / think_attempted, 4) if think_attempted else 0.0,
+        },
+        "stage4_adapter": {
+            "n10": adapter_rescued,
+            "attempted": adapter_attempted,
+            "rate_on_attempted": round(adapter_rescued / adapter_attempted, 4) if adapter_attempted else 0.0,
+        },
+        "at_cap": at_cap,
+        "at_cap_rate": round(at_cap / max(1, total), 4),
+    }
+
+
+def build_passport(results: Iterable[Any], *, suite_name: str = "", **meta: Any) -> dict[str, Any]:
+    """Honest multi-stage passport with separate denominators, family/independent slices, and cost shares."""
+    rows = list(results)
+    n = len(rows)
+    overall = _slice_stats(rows)
+    slices = sorted({str(_get(row, "task_slice", "independent") or "independent") for row in rows})
+    if "family" not in slices:
+        slices.append("family")
+    if "independent" not in slices:
+        slices.append("independent")
+    slices = sorted(set(slices))
+    by_slice = {
+        name: _slice_stats([row for row in rows if str(_get(row, "task_slice", "independent") or "independent") == name])
+        for name in slices
+    }
+
+    def stage_tokens(number: int) -> int:
+        key = f"tokens_stage{number}"
+        return sum(int(_get(row, key, 0) or 0) for row in rows)
+
+    def stage_prompt_tokens(number: int) -> int:
+        key = f"prompt_tokens_stage{number}"
+        return sum(int(_get(row, key, 0) or 0) for row in rows)
+
+    def stage_wall(number: int) -> float:
+        key = f"wall_s_stage{number}"
+        return sum(float(_get(row, key, 0.0) or 0.0) for row in rows)
+
+    completion_total = sum(int(_get(row, "completion_tokens", 0) or 0) for row in rows)
+    prompt_total = sum(int(_get(row, "prompt_tokens", 0) or 0) for row in rows)
+    wall_total = sum(float(_get(row, "wall_s", 0.0) or 0.0) for row in rows)
+    tokens = {
+        "completion_total": completion_total,
+        "prompt_total": prompt_total,
+        **{f"tokens_stage{i}": stage_tokens(i) for i in range(1, 5)},
+        **{f"prompt_tokens_stage{i}": stage_prompt_tokens(i) for i in range(1, 5)},
+        **{
+            f"share_stage{i}": round(stage_tokens(i) / max(1, completion_total), 4)
+            for i in range(1, 5)
+        },
+    }
+    timing = {
+        "wall_s_total": round(wall_total, 2),
+        **{f"wall_s_stage{i}": round(stage_wall(i), 2) for i in range(1, 5)},
+        **{
+            f"share_wall_stage{i}": round(stage_wall(i) / max(0.01, wall_total), 4)
+            for i in range(1, 5)
+        },
+    }
+    report: dict[str, Any] = {
+        "schema": "benchmark-passport-v1",
+        "suite": suite_name,
+        "n_tasks": n,
+        "stage_semantics": {
+            "stage1_base": "base pass / N (all tasks)",
+            "stage2_l1": "+rescued / attempted_l1 (conditional on stage1 failure)",
+            "stage3_think_fallback": "+rescued / attempted_stage3 (conditional on stage1-2 failure)",
+            "stage4_adapter": "research only; separate attempted denominator",
+        },
+        "scores": {**overall, "by_slice": by_slice},
+        "by_slice": by_slice,
+        "tokens": tokens,
+        "timing": timing,
+    }
+    report.update(meta)
+    return report

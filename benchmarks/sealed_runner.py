@@ -28,8 +28,10 @@ if str(REPO_ROOT) not in sys.path:
 
 from benchmarks.replay_gate import (
     VilleEProcess,
+    build_passport,
     check_budget_parity,
     evaluate_paired,
+    make_inert_filler,
     mcnemar_pvalue,
 )
 
