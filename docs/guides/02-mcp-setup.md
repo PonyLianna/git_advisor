@@ -129,3 +129,22 @@ sealed records through the same runner. See [benchmarks/configs/README.md](../..
 Long-lived MCP sessions detect changed `git_advisor` source files before serving
 `tools/list` and `tools/call` and reload the affected modules in dependency order, so
 edits made during development do not require restarting the MCP server.
+
+## Verification provenance, quarantine, and MemoryHub
+
+Verification reports now carry a `provenance` tag: `verified_pass` for first-attempt
+`CERTIFIED_SAFE` results, `repair_converged` after a feedback-driven retry, and
+`witness:cluster_disambiguation` when a literal-call witness selected between passing
+candidates. `repair_converged` records are quarantined: `retrieve_l1_memory` excludes them
+by default, and the cross-repository `MemoryHub` (`cache_dir()/memory_hub.json`, atomic
+JSON writes) refuses to store quarantined entries while transferring verified strategies
+between repositories via the optional `memory_hub` parameter on `agent_loop`.
+
+## Offline consolidation
+
+`git-advisor consolidate` (CLI product command) validates the index schema/extractor,
+archives quarantined and duplicate L1-memory verification records, recalibrates
+`OnlineRidge` / `GeometryConformalAbstain` anchors, and updates `HybridImpactRanker` only
+when `retention_gate` accepts the candidate (otherwise it reports
+`rejected_by_retention_gate` and keeps the previous ranker). The result is a signed
+`consolidation-v1` JSON report with `packet_sha256`.

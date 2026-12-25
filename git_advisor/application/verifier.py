@@ -463,6 +463,9 @@ def load_verifications(index: Index, *, base_sha: str | None = None, limit: int 
             "intent": rec.get("intent"), "graph_delta": rec.get("graph_delta"),
             "test_summary": (rec.get("candidate_tests") or {}).get("summary"),
             "provenance": rec.get("provenance") or "",
+            "stage": ("ok" if row[5] == "CERTIFIED_SAFE" else (
+                "syntax" if "SYNTAX" in str(row[5]) else (
+                    "assert" if "TESTS_FAILED" in str(row[5]) else "runtime"))),
         }
         if include_memory:
             cand_tests = rec.get("candidate_tests") or {}

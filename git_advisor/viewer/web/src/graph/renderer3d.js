@@ -1,3 +1,4 @@
+import { requestWorkerLayout } from "./layoutWorker.js";
 /**
  * Interactive 3D force-directed graph renderer (zero external deps, strict CSP safe).
  * Supports 3D orbit/pan/zoom, depth sorting, specular spheres, diff & overlay halos,
@@ -152,6 +153,15 @@ export class Graph3DRenderer {
     }, { passive: false });
   }
 
+  resetCamera() {
+    this.yaw = 0.55;
+    this.pitch = 0.28;
+    this.distance = 620;
+    this.panX = 0;
+    this.panY = 0;
+    this._requestFrame();
+  }
+
   setVisible(visible) {
     this.active = Boolean(visible);
     this.canvas.hidden = !this.active;
@@ -238,6 +248,25 @@ export class Graph3DRenderer {
 
     this.applyOverlays(overlays);
     this.relayout();
+    if (typeof Worker !== "undefined" && this.nodes.length > 60 && this.nodes.length <= 600) {
+      const idToIdx = new Map(this.nodes.map((node, idx) => [node.id, idx]));
+      const workerNodes = this.nodes.map((_node, idx) => ({ id: idx }));
+      const workerEdges = this.edges
+        .map((edge) => ({ source: idToIdx.get(edge.source.id), target: idToIdx.get(edge.target.id) }))
+        .filter((edge) => edge.source != null && edge.target != null);
+      requestWorkerLayout(workerNodes, workerEdges, { iterations: 70, width: this.width || 1200, height: this.height || 800 })
+        .then((result) => {
+          if (!result || !result.positions || result.count !== this.nodes.length) return;
+          for (let idx = 0; idx < this.nodes.length; idx += 1) {
+            const node = this.nodes[idx];
+            node.x = result.positions[idx * 3];
+            node.y = result.positions[idx * 3 + 1];
+            node.z = result.positions[idx * 3 + 2];
+          }
+          this.fit();
+          this._requestFrame();
+        }).catch(() => {});
+    }
   }
 
   applyOverlays(overlays = {}) {
@@ -558,6 +587,7 @@ export class Graph3DRenderer {
         || (edge.source.id === this.hoveredId || edge.target.id === this.hoveredId);
       const avgDepth = (a.depth + b.depth) / 2;
       const depthAlpha = Math.max(0.18, Math.min(0.85, 680 / Math.max(240, avgDepth)));
+      if (this.dragging && !isHighlighted) continue; // LOD: simplified edges while orbiting/panning
       const alpha = isHighlighted ? depthAlpha : 0.08;
 
       let color = edge.data.ecolor || "#7d93b0";
@@ -672,6 +702,7 @@ export class Graph3DRenderer {
     for (const p of labelCandidates) {
       const { node, sx, sy, screenR } = p;
       const force = node.id === this.hoveredId || node.id === this.selectedId;
+      if (this.dragging && !force) continue; // LOD: hide distant labels during drag/orbit
       if (!force && this.hoveredId && !activeNeighbors.has(node.id)) continue;
       if (!force && p.scale < 0.42 && !this._ringColor(node)) continue;
 

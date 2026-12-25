@@ -21,7 +21,7 @@ from git_advisor.interfaces.mcp.tools import (
 )
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "git-advisor", "version": "1.1.0"}
+SERVER_INFO = {"name": "git-advisor", "version": "2.0.0"}
 INSTRUCTIONS = (
     "Start code navigation with git_advisor_explore (symbol, file:symbol, or natural query) for "
     "numbered definitions, 1-2 hop callers/callees, blast radius, and test hints. Use "

@@ -2,9 +2,9 @@
 
 ### Know what a change will break — before you edit a line.
 
-[![Version](https://img.shields.io/badge/version-1.1.0-52dbc8?style=flat-square)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-2.0.0-52dbc8?style=flat-square)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3b82f6?style=flat-square)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/tests-181%20passing-45c98a?style=flat-square)](benchmarks/README.md)
+[![Tests](https://img.shields.io/badge/tests-211%20passing-45c98a?style=flat-square)](benchmarks/README.md)
 [![MCP](https://img.shields.io/badge/MCP-8%20typed%20tools-a78bfa?style=flat-square)](docs/guides/02-mcp-setup.md)
 [![GPU](https://img.shields.io/badge/GPU-not%20required-64748b?style=flat-square)](#60-second-quickstart)
 [![License](https://img.shields.io/badge/license-MITNC--1.0-94a3b8?style=flat-square)](LICENSE)
@@ -13,9 +13,9 @@
 
 New here? Start with the [quickstart](docs/guides/01-quickstart.md), [MCP setup guide](docs/guides/02-mcp-setup.md), or the full [docs map](docs/README.md).
 
-![git_advisor v1.1.0 Web UI — interactive 3D graph, commit history diff, breadcrumbs, and inspector](docs/assets/viewer-3d-v1.1.png)
+![git_advisor v2.0.0 Web UI — Architecture Health Overview with KPI cards, OOD geometry, and embedding drift charts](docs/assets/viewer-overview-v2.0.png)
 
-*Live `git-advisor view` screenshot on this repository (`v1.1.0`, commit `628bec8`): 3D/2D architecture graph (`211 shown · 395 edges` expanded from `2,732` nodes / `7,980` edges), commit diff bar, `← Back / ↑ Up a layer` breadcrumbs, and clickable Inspector (`Focus 1-hop/2-hop`, `Select tests`, `Run Gate`). Below the graph sit the interactive **2D PCA Embedding Map**, **Structural Drift `‖Δz‖`**, and **Edge Source Coverage** charts.*
+*Live `git-advisor view` screenshot on this repository (`v2.0.0`): the new **Architecture Health Overview** home tab with 9 clickable KPI cards (files/symbols, SCIP/AST/Heuristic edge shares, cycles, god nodes, freshness, OOD geometry), the embedding-drift chart, and one-click `Run Gate` / `Explore Symbol` / `Run Audit` actions. The Graph tab retains the modular 3D/2D renderers, while Advise shows the OOD widget and Inspector / Audit show Explore snippets and verification history.*
 
 ---
 
@@ -84,8 +84,10 @@ flowchart LR
 7. **Single-Call Code Navigation (`explore`)** — One read-only call returns ranked definitions with verbatim numbered snippets, direct + 2-hop `callers`/`callees` labeled by edge source (AST / Tree-sitter / SCIP), local + cross-repo blast radius (with conformal CI when available), and top-3 minimal test hints. It is available in every MCP preset and the CLI.
 8. **Notebook-Native Analysis (`*.ipynb`)** — Jupyter code cells are parsed through Python AST with line-preserving sanitization of `%`/`!`/`%%bash` magics and top-level `await`; notebooks participate in `IMPORTS`/`CALLS`/`blast_radius`/cross-repo federation, `explore`/`advise` render clean (`# cell N`) snippets instead of raw JSON/base64, markdown cells feed document grounding, and `.ipynb_checkpoints/` is classified as generated.
 9. **Local Stdio MCP Server (`mcp-serve`)** — Exposes 8 typed tools over stdio JSON-RPC 2.0 (with dynamic per-call `database` switching, cross-repo `databases`/`workspace`, `minimal | review | refactor | full` presets, and automatic **module hot-reload**) to Antigravity, Codex, Cursor, or Hermes. See [docs/guides/02-mcp-setup.md](docs/guides/02-mcp-setup.md).
+10. **Behavioural Witness & Provenance Quarantine (`v2.0.0`)** — literal-only 1-bit witness disambiguation, `provenance` tags (`verified_pass`, `witness:cluster_disambiguation`, `external_fix`, `repair_converged`), and CRC-gated retrieval that excludes quarantined repair records from L1 memory.
+11. **Cross-Repo MemoryHub & Offline Consolidation (`v2.0.0`)** — atomic JSON hub for verified strategies and anti-precedents, plus `git-advisor consolidate` for schema-guarded quarantine archiving, duplicate cleanup, OOD anchor recalibration, and retention-gated ranker updates.
 
-**Layered architecture (v1.1.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `core/` (Git, graph, SQLite index, census, causal issues, 2D PCA embedding map) ← `extractors/` (Python AST, Jupyter notebooks, TypeScript, native C/C++, optional 21-language Tree-sitter, SCIP overlay) ← `application/` (consolidated business logic & services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite UoW) ← `interfaces/` (Typer CLI, typed MCP with hot-reload, auto-OpenAPI FastAPI) ← `viewer/` (zero-build ES-module Web UI with vendored Chart.js/Cytoscape and zero-CDN 3D Canvas renderer).
+**Layered architecture (v2.0.0):** `domain/` (pure entities, Pydantic contracts, normalization, envelopes) ← `core/` (Git, graph, SQLite index, census, causal issues, 2D PCA embedding map) ← `extractors/` (Python AST, Jupyter notebooks, TypeScript, native C/C++, optional 21-language Tree-sitter, SCIP overlay) ← `application/` (consolidated business logic & services with injected `UnitOfWork`) ← `infrastructure/` (SQLAlchemy/SQLite UoW) ← `interfaces/` (Typer CLI, typed MCP with hot-reload, auto-OpenAPI FastAPI) ← `viewer/` (zero-build ES-module Web UI with vendored Chart.js/Cytoscape and zero-CDN 3D Canvas renderer).
 
 ---
 
@@ -212,7 +214,7 @@ Trained strictly on 6 Python repos (`pytest`, `flask`, `httpx`, `click`, `packag
 - **Zero-shot transfer beat `BM25` on 7 of 7 unseen repos** (`+7.6 pp` macro PASS@5) and captured **96.6% of full online in-repo retraining** (`50.4%` vs. `52.2%`) with zero target-repo tuning.
 - **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.0%–95.0%** coverage across all 7 repos (90% target), at **1.3–2.2 ms** query latency even on 72k-file `openjdk/jdk`.
 - **34-language scale check (`v1.1.0`; `n = 1,700`):** Across 34 flagship repos (including `torvalds/linux`, `JetBrains/kotlin`, `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`), `git_advisor` beat or tied `BM25` on **33 / 34 languages** (PASS@1 **19.4% → 30.7%**, PASS@5 **37.1% → 50.2%**, MRR `0.27 → 0.39`, `1.2–6.3 ms` CPU latency, **94.6%** mean coverage).
-- **Fresh verification snapshot (post-hardening):** **181 tests OK**; `perf_gate.py --repo .` **passed=true** (`repo advise` p50 `244.69 ms`, compact `323` tokens; `gate` internal p50 `148.72 ms`); live stdio MCP benchmark **15/15 passed** (`p50 155.6 ms`, including 2 `explore` code-nav cases at `85.3–185.2 ms`).
+- **Fresh verification snapshot (v2.0.0):** **211 tests OK** in both `.venv` and miniconda; `perf_gate.py --repo .` **passed=true (9/9)** (`repo advise` p50 `37.94 ms` / `61.27 ms`, compact `349` / `306` tokens; `gate` internal p50 `218.08 ms` / `205.04 ms`); live stdio MCP benchmark **15/15 passed** (`p50 201.6 ms`, including 2 `explore` code-nav cases at `114.4–121.8 ms`); warm stdio MCP `advise` p50 `49.82 ms` (`185.27 ms` uncached), warm `explore` p50 `530.2 ms` (`537.71 ms` uncached).
 - **Sealed A/B `explore` code-nav (PASS):** on this repository at index tip `c30caba1` with `_scip_guard`, shell `git grep` + per-file Read baseline was `200.4 ms / 11,559 tokens`; one `git_advisor_explore` call was `122.46 ms / 1,569 tokens` (`−38.89%` latency, `−86.43%` tokens, Hit@5 `1.0`, gates `max_p50_regression_pct=50` passed). Immutable record: `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab223e044c8f40da3021c346420e6a7b85dd0421f9ceda616b6fa430579`.
 
 <details>
@@ -253,11 +255,13 @@ Trained strictly on 6 Python repos (`pytest`, `flask`, `httpx`, `click`, `packag
 
 Run `git-advisor --db repo.sqlite view` to open the local localhost UI (zero external requests, `127.0.0.1` only):
 
-- **5 focused tabs:** *Advise*, *Graph*, *Audit & Refactor*, *Gate & Tests*, and *Corpus & MCP* (with auto-generated setup snippets for Antigravity, Codex, Cursor, and Hermes).
-- **Interactive 3D & 2D Graph:** force-directed **3D Canvas renderer** (`Drag` orbit, `Shift+Drag` pan, `Wheel` zoom, `Spin`) plus **2D Cytoscape** (`dagre` / `cose` with overlap separation and isolated-node grid), `Files` / `Symbols` / `Modules` modes, live search, and overlays (`God nodes`, `Bridges`, `Cycles`, `Blast`).
+- **6 focused tabs (home Overview):** *Overview*, *Advise*, *Graph*, *Audit & Refactor*, *Gate & Tests*, and *Corpus & MCP* (with auto-generated setup snippets for Antigravity, Codex, Cursor, and Hermes).
+- **Architecture Health Overview:** KPI cards for files/symbols, SCIP/AST/Heuristic edge shares, cycles, god nodes, freshness, and OOD geometry, plus clickable embedding-drift chart and one-click `Run Gate`, `Explore Symbol`, and `Run Audit`.
+- **Modular 3D & 2D Graph:** pure shared graph model, force-layout Web Worker with transferable TypedArrays, 3D Canvas renderer with LOD while orbiting, `Reset Camera`, layer legend, and `textureOnViewport` / `hideEdgesOnViewport` Cytoscape 2D with Hierarchy (Dagre), Subsystems (Compound Boxes), and Radial Focus layouts, live search, notebook markers, and overlays (`God nodes`, `Bridges`, `Cycles`, `Blast`).
+- **Explore, OOD & History:** Inspector Explore snippets with 1–2 hop callers/callees, blast radius, `Select minimal tests`, cross-repo blast-radius queries; Advise OOD `distance / threshold` + EIG widget and cached `Copy LLM context`; Audit async verification with `/api/status` polling and `/api/verifications` verdict/provenance/stage history.
 - **History Diff & Layer Navigation:** `◀ Prev / Next ▶`, `Compare from`, green/amber/red diff markers (`added` / `changed` / `removed`), `← Back`, `↑ Up a layer`, clickable breadcrumbs, and `Backspace` / `Alt+←` shortcuts.
 - **Embedding Map & Drift:** 2D PCA commit trajectory scatter/line plot and structural drift `‖Δz‖` bar chart with click-to-jump navigation to any indexed commit.
-- **Inspector Actions:** one-click `Focus 1-hop / 2-hop`, `Select tests`, `Run Gate`, `Copy path`, and clickable outgoing/incoming edges.
+- **Inspector Actions:** one-click `Focus 1-hop / 2-hop`, `Explore symbol`, `Select tests`, `Run Gate`, `Copy path`, cross-repo check, and clickable outgoing/incoming edges.
 
 ```bash
 # Open the interactive graph viewer (or --read-only for the read-only analysis API)
@@ -270,13 +274,16 @@ git-advisor --db repo.sqlite issues-import issues.jsonl
 git-advisor --db repo.sqlite mine-outcomes --cache
 git-advisor --db repo.sqlite benchmark-outcomes
 
+# Consolidate memory/archive quarantine and recalibrate anchors offline
+git-advisor --db repo.sqlite consolidate
+
 # Generate a Markdown architecture report
 git-advisor --db repo.sqlite report --output GRAPH_REPORT.md
 
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full test suite (181 tests, zero external services required)
+# Run the full test suite (211 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

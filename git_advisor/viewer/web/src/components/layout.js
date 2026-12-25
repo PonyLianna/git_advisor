@@ -104,6 +104,11 @@ export function mountShell(root) {
               <option value="symbols">Symbols</option>
               <option value="modules">Modules</option>
             </select>
+            <select id="graph-layout" style="max-width:210px" title="2D layout mode">
+              <option value="hierarchy" selected>Hierarchy (Dagre)</option>
+              <option value="subsystems">Subsystems (Compound Boxes)</option>
+              <option value="radial">Radial Focus</option>
+            </select>
             <select id="edge-filter" style="max-width:160px"><option value="">All edges</option></select>
             <select id="compare-select" style="max-width:210px" title="Compare graph against an earlier commit"><option value="">Diff vs parent</option></select>
             <label class="row"><input id="show-changes" type="checkbox" style="width:auto" checked> Diff</label>
@@ -128,6 +133,7 @@ export function mountShell(root) {
               <button class="button small" id="graph-spin" type="button" title="Toggle 3D auto-orbit">Spin</button>
               <button class="button small" id="graph-expand" type="button" title="Expand clusters">Expand</button>
               <button class="button small" id="graph-collapse" type="button" title="Collapse clusters">Collapse</button>
+              <button class="button small" id="graph-reset-camera" type="button" title="Reset 3D camera">Reset Camera</button>
               <button class="button small" id="graph-fit" type="button">Fit</button>
               <button class="button small" id="graph-center" type="button">Center</button>
               <button class="button small" id="graph-relayout" type="button">Relayout</button>
@@ -142,6 +148,7 @@ export function mountShell(root) {
             <span><i class="swatch dashed" style="border-color:#ff6b78"></i>Removed</span>
             <span>SCIP: solid thick</span><span>AST: solid thin</span><span>HEURISTIC: dashed</span>
             <span id="graph-notebook-legend"><i class="swatch" style="background:#e0a458"></i>Notebook (◈)</span>
+            <span id="graph-layer-legend">3D layers: module → router → file → class → orm/table → function/symbol</span>
           </div>
           <details id="graph-diff-details" class="card" hidden>
             <summary>Commit graph changes</summary>

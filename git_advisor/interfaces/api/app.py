@@ -30,8 +30,8 @@ from git_advisor.interfaces.api.schemas import (
 )
 from git_advisor.infrastructure.db.uow import SqlAlchemyUoW
 
-SERVICE_VERSION = "1.1.0"
-CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
+SERVICE_VERSION = "2.0.0"
+CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'"
 READ_ONLY_GET_ALLOWED = {"/api/status", "/api/verifications", "/docs", "/openapi.json", "/redoc"}
 READ_ONLY_POST_ALLOWED = {"/api/advise", "/api/explore", "/api/optimize-structure", "/api/select-tests"}
 REMOVED_ROUTE_PREFIXES = (
@@ -320,8 +320,8 @@ def create_app(database: Path | str, *, read_only: bool = False, static_dir: Pat
             provenance = str(item.get("provenance") or "unknown")
             by_verdict[verdict] = by_verdict.get(verdict, 0) + 1
             by_provenance[provenance] = by_provenance.get(provenance, 0) + 1
-            stage = "repair" if provenance == "repair_converged" else (
-                "witness" if provenance.startswith("witness:") else "base")
+            stage = str(item.get("stage") or ("repair" if provenance == "repair_converged" else (
+                "witness" if provenance.startswith("witness:") else "base")))
             by_stage[stage] = by_stage.get(stage, 0) + 1
         return {
             "schema": "verifications-v1", "base_sha": base_sha, "total": len(items),

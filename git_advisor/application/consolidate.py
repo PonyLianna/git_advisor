@@ -118,6 +118,8 @@ def _consolidate_verifications(connection: sqlite3.Connection, *, prune_quaranti
             continue
         memory = record.get("l1_memory_entry") if isinstance(record.get("l1_memory_entry"), dict) else {}
         key = (
+            str(record.get("verdict") or ""),
+            str(record.get("candidate_id") or ""),
             str(record.get("kind") or ""),
             str(memory.get("fail_sig") or ""),
             str(memory.get("strategy_abs") or ""),
@@ -239,9 +241,13 @@ def _recalibrate_ranker(index: Index, scope: str) -> dict[str, Any]:
     tip = index.find(None)
     base_sha = tip["sha"]
     previous = _load_cached_ranker(index, base_sha, scope, DEFAULT_HORIZON) or HybridImpactRanker.default()
-    anchors = examples[-4:]
+    holdout_count = min(4, max(1, len(examples) // 3))
+    train_examples = examples[:-holdout_count]
+    anchors = examples[-holdout_count:]
+    if not train_examples:
+        return {"status": "insufficient_anchors", "examples": len(examples), "anchors": len(anchors)}
     candidate, gate = HybridImpactRanker.fit_guarded(
-        examples, previous=previous, anchor_queries=anchors,
+        train_examples, previous=previous, anchor_queries=anchors,
     )
     accepted = bool(gate.get("accepted"))
     if accepted:
@@ -257,7 +263,9 @@ def _recalibrate_ranker(index: Index, scope: str) -> dict[str, Any]:
         "accepted": accepted,
         "gate": gate,
         "examples": len(examples),
+        "train_examples": len(train_examples),
         "anchors": len(anchors),
+        "holdout": True,
         "ranker_mode": getattr(candidate, "mode", None),
     }
 

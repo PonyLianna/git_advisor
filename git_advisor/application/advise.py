@@ -303,11 +303,6 @@ _OOD_CACHE: "OrderedDict[tuple, dict | None]" = OrderedDict()
 _OOD_CACHE_LIMIT = 16
 
 
-def clear_ood_cache() -> None:
-    """Clear the per-snapshot OOD geometry cache (useful in tests)."""
-    _OOD_CACHE.clear()
-
-
 def _db_identity(index: Index) -> tuple:
     try:
         return tuple(str(row[2] or ":memory:") for row in index.connection.execute("PRAGMA database_list").fetchall())

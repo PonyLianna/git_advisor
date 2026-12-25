@@ -116,6 +116,52 @@ class ConsolidateTests(unittest.TestCase):
         self.assertEqual(again["verification_memory"]["duplicates_removed"], 0)
         self.assertIn(again["ood_calibration"]["status"], {"calibrated", "insufficient_anchors"})
 
+    def test_dedup_key_preserves_verdict_and_candidate_identity(self):
+        same = {
+            "intent": "fix core", "kind": "dead_symbol",
+            "l1_memory_entry": {"fail_sig": "EXC=AssertionError MSG=a", "strategy_abs": "replace(in *.py)"},
+            "provenance": TAG_PASS,
+        }
+        self._insert_verifications([
+            {**same, "verification_id": "ok-1", "candidate_id": "dead-1", "verdict": "CERTIFIED_SAFE",
+             "recorded_at": "2026-01-01T00:00:03Z"},
+            {**same, "verification_id": "bad-1", "candidate_id": "dead-1", "verdict": "REJECTED_TESTS_FAILED",
+             "recorded_at": "2026-01-01T00:00:02Z"},
+            {**same, "verification_id": "ok-2", "candidate_id": "dead-2", "verdict": "CERTIFIED_SAFE",
+             "recorded_at": "2026-01-01T00:00:01Z"},
+        ])
+        report = consolidate(self.db, recalibrate_ranker=False)
+        self.assertEqual(report["verification_memory"]["duplicates_found"], 0)
+        self.assertEqual(report["verification_memory"]["duplicates_removed"], 0)
+        self.assertEqual(report["verification_memory"]["kept"], 3)
+        with closing(sqlite3.connect(self.db)) as conn:
+            ids = {row[0] for row in conn.execute("SELECT verification_id FROM git_advisor_verifications")}
+        self.assertEqual(ids, {"ok-1", "bad-1", "ok-2"})
+
+    def test_recalibration_uses_disjoint_holdout_anchors(self):
+        x = np.zeros((10, 18), dtype=float)
+        x[5, 0] = 1.0
+        y = np.zeros(10, dtype=float)
+        y[5] = 1.0
+        examples = [(x.copy(), y.copy()) for _ in range(6)]
+        captured = {}
+        previous = HybridImpactRanker.default()
+
+        def fake_fit_guarded(cls, query_examples, *, previous=None, anchor_queries=None, **kwargs):
+            train_ids = {id(item) for item in query_examples}
+            captured["train"] = len(query_examples)
+            captured["anchors"] = len(anchor_queries or [])
+            captured["overlap"] = any(id(item) in train_ids for item in (anchor_queries or []))
+            return previous, {"accepted": True, "reason": "test"}
+
+        with mock.patch("git_advisor.application.consolidate._anchor_examples", return_value=examples), \
+             mock.patch.object(HybridImpactRanker, "fit_guarded", new=classmethod(fake_fit_guarded)):
+            report = consolidate(self.db, recalibrate_ranker=True)
+        self.assertEqual(captured, {"train": 4, "anchors": 2, "overlap": False})
+        self.assertEqual(report["ranker_recalibration"]["train_examples"], 4)
+        self.assertEqual(report["ranker_recalibration"]["anchors"], 2)
+        self.assertTrue(report["ranker_recalibration"]["holdout"])
+
     def test_fit_guarded_rejects_candidate_that_drops_anchor_recall(self):
         x = np.zeros((10, 18), dtype=float)
         x[5, 0] = 1.0

@@ -99,7 +99,7 @@ export function initAuditFeature(store, { onUseCandidate, onShowGraph } = {}) {
       ];
       box.append(el("p", { class: "muted mono", text: aggregates.join("  |  ") }));
       for (const item of items) {
-        const stage = item.provenance === "repair_converged" ? "repair" : (String(item.provenance || "").startsWith("witness:") ? "witness" : "base");
+        const stage = item.stage || (item.provenance === "repair_converged" ? "repair" : (String(item.provenance || "").startsWith("witness:") ? "witness" : "base"));
         const tone = String(item.verdict || "").includes("CERTIFIED") ? "ok" : (String(item.verdict || "").includes("REJECT") ? "danger" : "warn");
         box.append(el("div", { class: "card" },
           el("div", { class: "row" },

@@ -75,7 +75,26 @@ def _stat_signature(path: Path) -> tuple[int, int]:
         return (0, 0)
 
 
-def _freshness_key(repo_dir: Path, focus_paths, cwd: Path | None) -> tuple | None:
+def _head_ref_signature(git_dir: Path) -> tuple:
+    """Signature that changes when HEAD's symbolic ref moves (commit/reset/pack-refs)."""
+    head_path = git_dir / "HEAD"
+    try:
+        head_text = head_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        head_text = ""
+    ref_target = ""
+    ref_sig = (0, 0)
+    if head_text.startswith("ref:"):
+        ref_path = git_dir / head_text[4:].strip()
+        ref_sig = _stat_signature(ref_path)
+        try:
+            ref_target = ref_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            ref_target = ""
+    return head_text, ref_target, ref_sig, _stat_signature(git_dir / "packed-refs")
+
+
+def _freshness_key(repo_dir: Path, focus_paths, cwd: Path | None, base_sha: str = "") -> tuple | None:
     git_dir = repo_dir / ".git"
     if not git_dir.is_dir():
         return None
@@ -85,7 +104,7 @@ def _freshness_key(repo_dir: Path, focus_paths, cwd: Path | None) -> tuple | Non
         return None
     cwd_key = str(Path(cwd).resolve()) if cwd is not None else ""
     focus_sigs = tuple((str(path), _stat_signature(repo_dir / path)) for path in sorted(str(p) for p in focus_paths))
-    return (str(repo_dir.resolve()), head_sig, index_sig, focus_sigs, cwd_key)
+    return (str(repo_dir.resolve()), str(base_sha), head_sig, _head_ref_signature(git_dir), index_sig, focus_sigs, cwd_key)
 
 
 def clear_freshness_cache() -> None:
@@ -99,14 +118,17 @@ def check_index_freshness(index, focus_paths: set[str] | list[str], cwd: Path | 
     repo_dir = _local_repo_path(index)
     if repo_dir is None:
         return {"status": "detached"}
-    cache_key = _freshness_key(repo_dir, focus_paths, cwd) if use_cache else None
+    try:
+        tip = str(index.find(None)["sha"])
+    except Exception:
+        return {"status": "detached"}
+    cache_key = _freshness_key(repo_dir, focus_paths, cwd, tip) if use_cache else None
     now = time.monotonic()
     if cache_key is not None:
         cached = _FRESHNESS_CACHE.get(cache_key)
         if cached is not None and (now - cached[0]) <= FRESHNESS_TTL_SECONDS:
             return dict(cached[1])
     try:
-        tip = index.find(None)["sha"]
         head, top_repo, common_repo = _repo_identity(repo_dir, timeout)
     except Exception:
         return {"status": "detached"}

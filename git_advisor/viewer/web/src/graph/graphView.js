@@ -49,6 +49,7 @@ export class GraphView {
     this.expanded = new Set();
     this.expandAllFlag = false;
     this.mode = "files";
+    this.layoutMode = "hierarchy";
     this.showChanges = true;
     this.diffOnly = false;
     this.focusId = null;
@@ -78,6 +79,8 @@ export class GraphView {
       container: this.cyHost,
       elements: [],
       wheelSensitivity: 0.2,
+      textureOnViewport: true,
+      hideEdgesOnViewport: false,
       style: [
         {
           selector: "node",
@@ -332,6 +335,11 @@ export class GraphView {
     this.lastOverlays = overlays;
     const elements = this._elementsFor(record || { nodes: [], edges: [] }, overlays);
     this.lastElements = elements;
+    if (this.cy) {
+      const edgeCount = elements.filter((item) => item.data && item.data.source && item.data.target).length;
+      this.cy.options().hideEdgesOnViewport = edgeCount > 120;
+      this.cy.options().textureOnViewport = true;
+    }
     this.cy.elements().remove();
     this.cy.add(elements);
     this.applyOverlays(overlays);
@@ -533,17 +541,34 @@ export class GraphView {
 
     if (connected.length > 0) {
       const sub = connected.union(connected.edgesWith(connected));
+      const layoutMode = this.layoutMode || "hierarchy";
       const useDagre = connected.length <= 60;
-      const options = useDagre
-        ? {
-          name: "dagre", rankDir: "LR", nodeSep: 88, rankSep: 140, edgeSep: 32,
-          nodeDimensionsIncludeLabels: true, animate: false, fit: false, padding: 56,
-        }
-        : {
-          name: "cose", animate: false, fit: false, padding: 56,
-          nodeRepulsion: () => 850000, idealEdgeLength: () => 180, edgeElasticity: () => 80,
-          nodeOverlap: 60, componentSpacing: 160, gravity: 0.2, numIter: 1000,
+      let options;
+      if (layoutMode === "radial") {
+        options = {
+          name: "concentric", animate: false, fit: false, padding: 56,
+          minNodeSpacing: 70, levelWidth: (nodes) => Math.max(2, Math.round(Math.sqrt(nodes.length) / 2)),
+          concentric: (node) => node.degree(false),
         };
+      } else if (layoutMode === "subsystems") {
+        options = useDagre
+          ? { name: "dagre", rankDir: "TB", nodeSep: 42, rankSep: 110, edgeSep: 22,
+              nodeDimensionsIncludeLabels: true, animate: false, fit: false, padding: 56 }
+          : { name: "cose", animate: false, fit: false, padding: 56, nodeRepulsion: () => 420000,
+              idealEdgeLength: () => 120, edgeElasticity: () => 120, nodeOverlap: 40,
+              componentSpacing: 90, gravity: 0.45, numIter: 700 };
+      } else {
+        options = useDagre
+          ? {
+            name: "dagre", rankDir: "LR", nodeSep: 88, rankSep: 140, edgeSep: 32,
+            nodeDimensionsIncludeLabels: true, animate: false, fit: false, padding: 56,
+          }
+          : {
+            name: "cose", animate: false, fit: false, padding: 56,
+            nodeRepulsion: () => 850000, idealEdgeLength: () => 180, edgeElasticity: () => 80,
+            nodeOverlap: 60, componentSpacing: 160, gravity: 0.2, numIter: 1000,
+          };
+      }
       try {
         const layout = sub.layout(options);
         if (layout && layout.run) layout.run();
@@ -559,6 +584,15 @@ export class GraphView {
 
     this.cy.fit(undefined, 56);
     this._sync2dLabelVisibility();
+  }
+
+  setLayoutMode(mode) {
+    this.layoutMode = ["hierarchy", "subsystems", "radial"].includes(mode) ? mode : "hierarchy";
+    this.relayout();
+  }
+
+  resetCamera() {
+    this.view3d?.resetCamera?.();
   }
 
   applyTheme(theme) {

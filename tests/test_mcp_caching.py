@@ -90,6 +90,31 @@ class McpCachingTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertIs(_CORPUS_CACHE[key], cached_entry)
 
+    def test_freshness_cache_key_includes_tip_sha_and_symbolic_ref_moves(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.row_factory = sqlite3.Row
+            idx = Index(conn)
+            current = check_index_freshness(idx, {"pkg/core.py"}, cwd=self.repo)
+            self.assertEqual(current["status"], "current")
+            head_sha = _git(self.repo, "rev-parse", "HEAD")
+            tree_sha = _git(self.repo, "rev-parse", "HEAD^{tree}")
+            index_mtime_before = (self.repo / ".git" / "index").stat().st_mtime_ns
+            # Pure ref move (commit-tree + update-ref) never touches .git/HEAD or .git/index.
+            new_sha = _git(self.repo, "commit-tree", tree_sha, "-p", head_sha, "-m", "empty ref move")
+            _git(self.repo, "update-ref", "refs/heads/main", new_sha)
+            index_mtime_after = (self.repo / ".git" / "index").stat().st_mtime_ns
+            self.assertEqual(index_mtime_before, index_mtime_after)
+            moved = check_index_freshness(idx, {"pkg/core.py"}, cwd=self.repo)
+            self.assertEqual(moved["status"], "stale")
+            self.assertGreaterEqual(moved.get("commits_behind", 0), 1)
+        time.sleep(0.02)
+        # Re-index only the database; git state is unchanged, so only tip_sha can invalidate the cache.
+        write_index(self.db, Repository(self.repo), "main", None, 10, ())
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.row_factory = sqlite3.Row
+            refreshed = check_index_freshness(Index(conn), {"pkg/core.py"}, cwd=self.repo)
+            self.assertEqual(refreshed["status"], "current")
+
     def test_freshness_ttl_hit_and_invalidation_on_index_or_head_change(self):
         with closing(sqlite3.connect(self.db)) as conn:
             conn.row_factory = sqlite3.Row

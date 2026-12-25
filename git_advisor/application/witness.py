@@ -204,15 +204,3 @@ def disambiguate_candidates(candidates: Sequence[str] | Iterable[Mapping[str, An
         tag=tag,
         reason=reason,
     )
-
-
-def tag_from_sampling(nominal_passed: int, nominal_k: int, resample_passed: bool,
-                      repaired: bool) -> str:
-    """Derive provenance from sampling/repair history; repair is always quarantined."""
-    if repaired:
-        return TAG_REPAIR
-    if nominal_passed >= 2:
-        return TAG_CLUSTER
-    if nominal_passed == 0 and resample_passed:
-        return TAG_EXTERNAL
-    return TAG_PASS

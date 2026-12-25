@@ -432,6 +432,11 @@ export function initGraphPanel(store, { onSelectTests, onRunGate } = {}) {
   timeline = createTimeline({ store, onSelectRevision: (sha) => loadGraph(sha) });
   syncNavigationBar();
   $("graph-mode")?.addEventListener("change", (event) => { graphView.setMode(event.target.value); updateCountLine(); });
+  $("graph-layout")?.addEventListener("change", (event) => {
+    graphView.setLayoutMode(event.target.value);
+    updateCountLine();
+  });
+  $("graph-reset-camera")?.addEventListener("click", () => graphView.resetCamera());
   $("graph-fit")?.addEventListener("click", () => graphView.fit());
   $("graph-center")?.addEventListener("click", () => graphView.center());
   $("graph-relayout")?.addEventListener("click", () => graphView.relayout());

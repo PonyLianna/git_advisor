@@ -32,6 +32,8 @@ export class Graph2DRenderer {
       container: this.host,
       elements: [],
       wheelSensitivity: 0.2,
+      textureOnViewport: true,
+      hideEdgesOnViewport: false,
       style: [
         { selector: "node", style: {
           "background-color": "data(color)", "border-color": border, "border-width": 1.2,
@@ -76,6 +78,8 @@ export class Graph2DRenderer {
     if (!cy) return;
     cy.elements().remove();
     cy.add(elements || []);
+    const edgeCount = (elements || []).filter((item) => item.data?.source && item.data?.target).length;
+    cy.options().hideEdgesOnViewport = edgeCount > 120;
     cy.layout({ name: globalThis.cytoscapeDagre ? "dagre" : "cose", animate: false, fit, padding: 48 }).run();
   }
 
