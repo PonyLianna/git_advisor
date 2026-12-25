@@ -287,6 +287,72 @@ class VerifierSymbolAndBreakingTests(unittest.TestCase):
         self.assertEqual(broken["verdict"], "REJECTED_BREAKING_API", broken["reason"])
         self.assertTrue(broken["breaking_api"]["breaking"])
 
+    def test_rejects_test_file_and_config_tampering_and_scrubs_host_secrets(self):
+        with closing(sqlite3.connect(self.db)) as conn:
+            idx = Index(conn)
+            # 1. Direct edit to test file -> REJECTED_TEST_TAMPER
+            tampered_test = verify_refactor(
+                idx,
+                edits=[{"op": "replace", "path": "tests/test_api.py",
+                        "old": "self.assertEqual(public_api(2), 3)", "new": "self.assertTrue(True)"}],
+                test_cmd=self.test_cmd,
+            )
+            self.assertEqual(tampered_test["verdict"], "REJECTED_TEST_TAMPER")
+            self.assertFalse(tampered_test["certified"])
+            self.assertIn("protected test/config", tampered_test["reason"])
+
+            # 2. Direct edit to pyproject.toml -> REJECTED_TEST_TAMPER
+            tampered_cfg = verify_refactor(
+                idx,
+                edits=[{"op": "write", "path": "pyproject.toml", "content": "[tool.pytest.ini_options]\n"}],
+                test_cmd=self.test_cmd,
+            )
+            self.assertEqual(tampered_cfg["verdict"], "REJECTED_TEST_TAMPER")
+
+            # 3. Runtime test file injection during execution -> REJECTED_TEST_TAMPER
+            runtime_inject = verify_refactor(
+                idx,
+                edits=[{
+                    "op": "replace_symbol_body", "path": "pkg/api.py", "name": "public_api",
+                    "body": (
+                        "from pathlib import Path\n"
+                        "Path('tests/test_injected.py').write_text('x = 1\\n', encoding='utf-8')\n"
+                        "return x + y"
+                    ),
+                }],
+                test_cmd=self.test_cmd,
+            )
+            self.assertEqual(runtime_inject["verdict"], "REJECTED_TEST_TAMPER")
+            self.assertIn("tests/test_injected.py", runtime_inject["tamper_check"]["added"])
+
+            # 4. Opt-in allow_test_edits=True allows intentional test updates
+            allowed = verify_refactor(
+                idx,
+                edits=[{"op": "replace", "path": "tests/test_api.py",
+                        "old": "self.assertEqual(public_api(2), 3)", "new": "self.assertEqual(public_api(2), 3)  # ok"}],
+                test_cmd=self.test_cmd,
+                allow_test_edits=True,
+            )
+            self.assertEqual(allowed["verdict"], "CERTIFIED_SAFE", allowed["reason"])
+            self.assertEqual(len(allowed["test_suite_sha"]), 64)
+
+            # 5. Host secrets are scrubbed from candidate test subprocess environment
+            with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-secret-test", "GITHUB_TOKEN": "ghp_secret"}):
+                secret_probe = verify_refactor(
+                    idx,
+                    edits=[{
+                        "op": "replace_symbol_body", "path": "pkg/api.py", "name": "public_api",
+                        "body": (
+                            "import os\n"
+                            "assert 'OPENAI_API_KEY' not in os.environ\n"
+                            "assert 'GITHUB_TOKEN' not in os.environ\n"
+                            "return x + y"
+                        ),
+                    }],
+                    test_cmd=self.test_cmd,
+                )
+            self.assertEqual(secret_probe["verdict"], "CERTIFIED_SAFE", secret_probe["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

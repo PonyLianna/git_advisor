@@ -168,6 +168,25 @@ class HybridImpactRanker:
         return cls(weights=coef, bias=bias, center=center, scale=scale, penalty=best_penalty,
                    mode="learned_logistic", training_queries=len(valid))
 
+    @classmethod
+    def fit_guarded(cls, query_examples: list[tuple[np.ndarray, np.ndarray]], *,
+                    previous: "HybridImpactRanker | None" = None,
+                    anchor_queries: list[tuple[np.ndarray, np.ndarray]] | None = None,
+                    top_k: int = 5, max_recall_drop: float = 0.0,
+                    residual_slack: float = 0.05) -> tuple["HybridImpactRanker", dict]:
+        """Fit a candidate ranker and promote it only if it passes ``retention_gate`` on anchors."""
+        from git_advisor.application.ood_geometry import retention_gate
+
+        candidate = cls.fit(query_examples)
+        if previous is None:
+            return candidate, {"accepted": True, "reason": "initial_fit"}
+        anchors = anchor_queries if anchor_queries is not None else query_examples[: max(4, len(query_examples) // 3)]
+        gate = retention_gate(
+            previous, candidate, anchors,
+            top_k=top_k, max_recall_drop=max_recall_drop, residual_slack=residual_slack,
+        )
+        return (candidate if gate["accepted"] else previous), gate
+
     def predict_probabilities(self, x: np.ndarray) -> np.ndarray:
         if not len(x):
             return np.zeros(0, dtype=float)

@@ -28,7 +28,17 @@ from git_advisor.domain.normalization import repo_path
 from git_advisor.extractors.python_ast import PythonGraph
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.application.audit import detect_cycles, optimize_structure
+from git_advisor.application.sandbox_guard import (
+    TestTamperError,
+    assert_edits_not_tampering,
+    check_protected_integrity,
+    lock_protected_files,
+    scrub_env,
+    snapshot_protected_files,
+    unlock_protected_files,
+)
 from git_advisor.application.test_selector import select_tests
+from git_advisor.application.trace_memory import normalize_traceback, parse_test_output
 
 
 SCHEMA = "refactor-verification-v1"
@@ -142,10 +152,12 @@ def _find_ast_function(tree: ast.Module, qualname: str) -> ast.FunctionDef | ast
     return None
 
 
-def apply_edits(worktree: Path, edits: list[dict]) -> list[dict]:
+def apply_edits(worktree: Path, edits: list[dict], *, allow_test_edits: bool = False) -> list[dict]:
     """Apply structured edits cleanly inside `worktree` and return a summary of applied operations."""
     if not isinstance(edits, list) or not edits:
         raise ValueError("Provide at least one structured edit operation.")
+    if not allow_test_edits:
+        assert_edits_not_tampering(edits)
     applied: list[dict] = []
     for idx, edit in enumerate(edits, 1):
         if not isinstance(edit, dict) or "op" not in edit:
@@ -346,8 +358,9 @@ def run_test_suite(worktree: Path, test_cmd: list[str] | None = None, *,
     if existing_pp:
         py_paths.append(existing_pp)
 
-    with TemporaryDirectory(prefix="git-advisor-verify-tmp-") as tmp_dir:
-        env = os.environ.copy()
+    before_lock = snapshot_protected_files(worktree)
+    with TemporaryDirectory(prefix="git-advisor-verify-tmp-", ignore_cleanup_errors=True) as tmp_dir:
+        env = scrub_env(os.environ)
         env["PYTHONPATH"] = os.pathsep.join(py_paths)
         env["TMP"] = tmp_dir
         env["TEMP"] = tmp_dir
@@ -360,6 +373,7 @@ def run_test_suite(worktree: Path, test_cmd: list[str] | None = None, *,
 
         t0 = time.perf_counter()
         timed_out = False
+        lock_protected_files(worktree, before_lock)
         try:
             proc = subprocess.run(
                 run_cmd,
@@ -378,18 +392,26 @@ def run_test_suite(worktree: Path, test_cmd: list[str] | None = None, *,
             stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
             stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
             out = (stdout + "\n" + stderr + f"\nTIMEOUT after {timeout}s").strip()
+        finally:
+            unlock_protected_files(worktree, before_lock)
         dt = round(time.perf_counter() - t0, 2)
 
+    integrity = check_protected_integrity(worktree, before_lock)
     lines = [ln for ln in out.splitlines() if ln.strip()]
     summary = lines[-1] if lines else ("passed" if rc == 0 else f"exit code {rc}")
+    tb_sum = parse_test_output(out, returncode=rc, timed_out=timed_out)
+    fail_sig = "" if (rc == 0 and not timed_out) else normalize_traceback(out)
     return {
         "command": cmd,
         "returncode": rc,
-        "passed": rc == 0 and not timed_out,
+        "passed": rc == 0 and not timed_out and not integrity["tampered"],
         "timed_out": timed_out,
         "seconds": dt,
         "summary": summary,
+        "tb_summary": tb_sum.as_dict(),
+        "fail_sig": fail_sig,
         "tail": "\n".join(lines[-12:]),
+        "integrity": integrity,
     }
 
 
@@ -417,7 +439,8 @@ def record_verification(database: Path, report: dict) -> str:
     return vid
 
 
-def load_verifications(index: Index, *, base_sha: str | None = None, limit: int = 25) -> list[dict]:
+def load_verifications(index: Index, *, base_sha: str | None = None, limit: int = 25,
+                       include_memory: bool = False) -> list[dict]:
     """Read past verification outcomes from `git_advisor_verifications` (returns `[]` if table does not exist)."""
     exists = index.connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'git_advisor_verifications'"
@@ -439,7 +462,7 @@ def load_verifications(index: Index, *, base_sha: str | None = None, limit: int 
     out = []
     for row in rows:
         rec = json.loads(row[7])
-        out.append({
+        item = {
             "verification_id": row[0],
             "base_sha": row[1],
             "scope": row[2],
@@ -450,7 +473,15 @@ def load_verifications(index: Index, *, base_sha: str | None = None, limit: int 
             "intent": rec.get("intent"),
             "graph_delta": rec.get("graph_delta"),
             "test_summary": (rec.get("candidate_tests") or {}).get("summary"),
-        })
+        }
+        if include_memory:
+            cand_tests = rec.get("candidate_tests") or {}
+            item["reason"] = rec.get("reason")
+            item["fail_sig"] = cand_tests.get("fail_sig") or ""
+            item["applied_edits"] = rec.get("applied_edits") or []
+            if isinstance(rec.get("l1_memory_entry"), dict):
+                item["l1_memory_entry"] = rec["l1_memory_entry"]
+        out.append(item)
     return out
 
 
@@ -462,7 +493,8 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
                     extra_pythonpath: tuple[str, ...] = (),
                     setup_files: dict[str, str] | None = None,
                     record_db: Path | None = None,
-                    strict_api: bool = False) -> dict:
+                    strict_api: bool = False,
+                    allow_test_edits: bool = False) -> dict:
     """Verify a structural refactoring candidate inside a clean isolated checkout.
 
     Either supply `candidate_id` (matching an `optimize-structure` candidate, auto-generating edits
@@ -514,7 +546,7 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
                 touched_symbols.append(str(ed["name"]))
 
     test_selection_info: dict | None = None
-    with TemporaryDirectory(prefix="git-advisor-worktree-") as tmp_root:
+    with TemporaryDirectory(prefix="git-advisor-worktree-", ignore_cleanup_errors=True) as tmp_root:
         worktree = Path(tmp_root) / "repo"
         _materialize_worktree(repo, base_sha, worktree, setup_files=setup_files)
 
@@ -546,6 +578,7 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         baseline_tests = run_test_suite(worktree, test_cmd=effective_test_cmd, timeout=timeout, extra_pythonpath=extra_pythonpath)
 
         edit_error: str | None = None
+        tamper_error: str | None = None
         applied: list[dict] = []
         after_graph: dict | None = None
         after_object = None
@@ -553,11 +586,13 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         breaking_issues: list[dict] = []
 
         try:
-            applied = apply_edits(worktree, edits)
+            applied = apply_edits(worktree, edits, allow_test_edits=allow_test_edits)
+        except TestTamperError as exc:
+            tamper_error = str(exc)
         except (ValueError, OSError, SyntaxError) as exc:
             edit_error = str(exc)
 
-        if edit_error is None:
+        if edit_error is None and tamper_error is None:
             after_graph, after_object = extract_worktree_graph(worktree, scope=scope, ignore_paths=ignore_paths,
                                                                  with_graph=True)
             if not after_graph["syntax_errors"]:
@@ -589,7 +624,12 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         graph_delta["new_import_cycles"] = new_import_cycles
 
     # Issue deterministic certification verdict
-    if edit_error is not None:
+    runtime_integrity = (candidate_tests or {}).get("integrity") or {}
+    runtime_tampered = bool(runtime_integrity.get("tampered"))
+    if tamper_error is not None:
+        verdict = "REJECTED_TEST_TAMPER"
+        reason = tamper_error
+    elif edit_error is not None:
         verdict = "REJECTED_EDIT_ERROR"
         reason = f"Failed to apply candidate edits: {edit_error}"
     elif after_graph is not None and after_graph["syntax_errors"]:
@@ -599,6 +639,12 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
     elif not baseline_tests["passed"]:
         verdict = "INCONCLUSIVE_BASELINE_FAILED"
         reason = f"Baseline test suite failed before edits ({baseline_tests['summary']})"
+    elif runtime_tampered:
+        verdict = "REJECTED_TEST_TAMPER"
+        details = ", ".join(
+            f"{k}={runtime_integrity[k]}" for k in ("changed", "missing", "added") if runtime_integrity.get(k)
+        )
+        reason = f"Candidate modified protected test/config files during execution ({details})."
     elif candidate_tests is None or not candidate_tests["passed"]:
         verdict = "REJECTED_TESTS_FAILED"
         reason = f"Candidate broke test suite ({candidate_tests['summary'] if candidate_tests else 'not run'})"
@@ -616,6 +662,7 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
             f"0 new import cycles, LOC delta={graph_delta['loc']:+d}, edges delta={graph_delta['edges']:+d}."
         )
 
+    baseline_integrity = (baseline_tests or {}).get("integrity") or {}
     payload = {
         "schema": SCHEMA,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -631,6 +678,9 @@ def verify_refactor(index: Index, *, revision: str | None = None, scope: str = "
         "predicted_outcome": selected_candidate["predicted_outcome"] if selected_candidate is not None else None,
         "applied_edits": applied,
         "edit_error": edit_error,
+        "tamper_error": tamper_error,
+        "test_suite_sha": runtime_integrity.get("test_suite_sha") or baseline_integrity.get("test_suite_sha"),
+        "tamper_check": runtime_integrity or baseline_integrity,
         "before_graph": {k: v for k, v in before_graph.items() if k != "hard_cycle_sets"},
         "after_graph": ({k: v for k, v in after_graph.items() if k != "hard_cycle_sets"} if after_graph is not None else None),
         "graph_delta": graph_delta,
@@ -658,7 +708,8 @@ class VerifyService(DomainService):
                edits: list[dict] | None = None, intent: str | None = None, strict_api: bool = False,
                test_cmd: list[str] | None = None, timeout: int = 120, record: bool = False,
                repository: Path | None = None, extra_pythonpath: list[str] | None = None,
-               auto_select_tests: bool = True, max_selected_tests: int = 5) -> dict[str, Any]:
+               auto_select_tests: bool = True, max_selected_tests: int = 5,
+               allow_test_edits: bool = False) -> dict[str, Any]:
         from git_advisor.application.verifier import verify_refactor
 
         with self.uow_factory() as uow:
@@ -676,6 +727,7 @@ class VerifyService(DomainService):
                 extra_pythonpath=tuple(extra_pythonpath or ()),
                 auto_select_tests=auto_select_tests,
                 max_selected_tests=max_selected_tests,
+                allow_test_edits=allow_test_edits,
             )
             if record:
                 report["verification_id"] = uow.verifications.add(report)

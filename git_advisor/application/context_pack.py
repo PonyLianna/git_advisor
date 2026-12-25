@@ -55,11 +55,23 @@ def pack_llm_context(packet: dict, *, max_files: int = 5, max_precedents: int = 
         for p in risk_block.get("precedents", [])[:max_precedents]
     ]
 
+    gate_raw = packet["confidence_gate"]
+    gate_compact = {
+        "status": gate_raw.get("status"),
+        "reasons": gate_raw.get("reasons", []),
+    }
+    ood_geo = gate_raw.get("ood_geometry")
+    if isinstance(ood_geo, dict) and ood_geo.get("is_ood"):
+        gate_compact["ood"] = {
+            "d": ood_geo.get("distance"),
+            "thr": ood_geo.get("threshold"),
+        }
+
     compact = {
         "schema": SCHEMA,
         "base": packet["base_sha"][:12],
         "intent": packet["intent"],
-        "gate": packet["confidence_gate"],
+        "gate": gate_compact,
         "files": files,
         "subsystems": [
             {"name": s["subsystem"], "p": s["probability"]}

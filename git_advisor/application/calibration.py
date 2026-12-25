@@ -174,7 +174,8 @@ def fit_log_cqr_hurdle(subjects: list[str], totals: np.ndarray, *,
 def abstention_status(calibration: dict, grounding_confidence: str, *,
                       parser_gaps: int = 0, outside_paths: int = 0,
                       median_mover_size: float | None = None,
-                      shift_regime: str | None = None) -> dict:
+                      shift_regime: str | None = None,
+                      ood_result: dict | None = None) -> dict:
     reasons = []
     if grounding_confidence == "none":
         reasons.append("no_grounding_match")
@@ -190,6 +191,8 @@ def abstention_status(calibration: dict, grounding_confidence: str, *,
         reasons.append("outside_indexed_scope")
     if shift_regime == "novel_rewrite":
         reasons.append("novel_rewrite_shift")
+    if isinstance(ood_result, dict) and ood_result.get("calibrated") and ood_result.get("is_ood"):
+        reasons.append("geometry_conformal_ood")
 
     lo, hi = calibration.get("size_interval") or (0, 0)
     if median_mover_size is not None and median_mover_size > 0 and (hi - lo) > max(80.0, 8.0 * median_mover_size):
@@ -201,4 +204,7 @@ def abstention_status(calibration: dict, grounding_confidence: str, *,
         status = "caution"
     else:
         status = "confident"
-    return {"status": status, "reasons": reasons}
+    out = {"status": status, "reasons": reasons}
+    if isinstance(ood_result, dict):
+        out["ood_geometry"] = ood_result
+    return out

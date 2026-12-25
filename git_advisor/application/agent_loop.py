@@ -17,7 +17,18 @@ from git_advisor.domain.normalization import repo_path
 from git_advisor.core.snapshots import json_sha256
 from git_advisor.application.context_pack import estimate_tokens
 from git_advisor.application.audit import _load_repo_sources, optimize_structure
-from git_advisor.application.verifier import edits_for_candidate, record_verification, verify_refactor
+from git_advisor.application.trace_memory import (
+    compare_progress,
+    extract_patch_strategy,
+    is_better_attempt,
+    retrieve_l1_memory,
+)
+from git_advisor.application.verifier import (
+    edits_for_candidate,
+    load_verifications,
+    record_verification,
+    verify_refactor,
+)
 
 
 SCHEMA = "agent-refactor-loop-v1"
@@ -52,7 +63,9 @@ def _extract_excerpt(text: str, line: int, radius: int = 35) -> dict:
 
 
 def build_edit_prompt_context(index: Index, candidate: dict, *, base_sha: str, scope: str = ".",
-                              previous_attempts: list[dict] = ()) -> dict:
+                              previous_attempts: list[dict] = (),
+                              best_attempt: dict | None = None,
+                              l1_memory: dict | None = None) -> dict:
     """Pack a minimal, token-efficient prompt context for drafting or refining candidate refactoring edits."""
     scoped_py, _ = _load_repo_sources(index, base_sha, scope)
     det = candidate.get("details", {})
@@ -84,7 +97,10 @@ def build_edit_prompt_context(index: Index, candidate: dict, *, base_sha: str, s
         {
             "attempt": att["attempt"],
             "verdict": att["verdict"],
+            "progress": att.get("progress"),
             "reason": att["reason"],
+            "tb_summary": (att.get("tb_summary") or {}).get("summary_line"),
+            "fail_sig": att.get("fail_sig") or "",
             "graph_delta": att["graph_delta"],
             "test_tail": att["test_tail"],
         }
@@ -101,10 +117,20 @@ def build_edit_prompt_context(index: Index, candidate: dict, *, base_sha: str, s
         "touched_files": det.get("touched_files", [])[:8],
         "excerpts": excerpts[:4],
         "previous_attempts": feedback,
+        "best_attempt": (
+            {
+                "attempt": best_attempt["attempt"],
+                "verdict": best_attempt["verdict"],
+                "tb_summary": (best_attempt.get("tb_summary") or {}).get("summary_line"),
+                "edits": best_attempt.get("edits", []),
+            }
+            if best_attempt is not None else None
+        ),
+        "l1_memory": l1_memory,
         "instructions": (
             "Propose minimal, behavior-preserving structured edits (op in delete_function/replace/write/move/delete_file) "
-            "that resolve the structural candidate without breaking tests or introducing import cycles. "
-            "If previous_attempts is non-empty, fix the exact failure reported in verdict, reason, and test_tail."
+            "that resolve the structural candidate without breaking tests, modifying test files, or introducing import cycles. "
+            "If previous_attempts is non-empty, build from best_attempt and fix the exact failure in tb_summary/fail_sig."
         ),
     }
     context["tokens_est"] = estimate_tokens(str(context))
@@ -195,10 +221,31 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
     attempts: list[dict] = []
     final_verification: dict | None = None
     certified_edits: list[dict] | None = None
+    best_attempt: dict | None = None
+    first_fail_sig = ""
+    early_stopped_duplicate = False
+    past_verifications: list[dict] | None = None
 
     for attempt_num in range(1, max_attempts + 1):
+        # 2-stage fast-first: attempt 1 stays lean; on retry (attempt >= 2) query CRC-gated L1 memory.
+        l1_memory = None
+        if attempt_num >= 2 and attempts:
+            if past_verifications is None:
+                past_verifications = load_verifications(index, base_sha=None, limit=50, include_memory=True)
+            last_sig = str(attempts[-1].get("fail_sig") or "")
+            retrieved = retrieve_l1_memory(
+                past_verifications,
+                fail_sig=last_sig,
+                query_text=f"{candidate['kind']} {candidate['intent']} {attempts[-1].get('reason', '')}",
+                kind=candidate["kind"],
+                limit=3,
+            )
+            if retrieved["positive_rules"] or retrieved["anti_precedents"]:
+                l1_memory = retrieved
+
         prompt_ctx = build_edit_prompt_context(
-            index, candidate, base_sha=base_sha, scope=scope, previous_attempts=attempts,
+            index, candidate, base_sha=base_sha, scope=scope,
+            previous_attempts=attempts, best_attempt=best_attempt, l1_memory=l1_memory,
         )
         rationale = ""
         model_meta = None
@@ -235,9 +282,12 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
                 "edits": proposed_edits or [],
                 "verdict": "PROPOSER_ERROR",
                 "certified": False,
+                "progress": "stalled",
                 "reason": proposer_error or "Proposer returned empty edits.",
                 "graph_delta": None,
                 "test_summary": None,
+                "tb_summary": None,
+                "fail_sig": "",
                 "test_tail": None,
                 "model_metadata": model_meta,
             })
@@ -260,32 +310,72 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
             extra_pythonpath=extra_pythonpath,
             setup_files=setup_files,
             record_db=None,
+            allow_test_edits=False,
         )
         final_verification = ver
         cand_tests = ver.get("candidate_tests") or {}
-        attempts.append({
+        tb_sum = cand_tests.get("tb_summary")
+        if tb_sum is None and ver["verdict"] == "REJECTED_SYNTAX_ERROR":
+            tb_sum = {"stage": "syntax", "stage_rank": 0, "passed_count": 0, "failed_count": 0,
+                      "error_count": 1, "summary_line": f"[syntax] {ver['reason']}"}
+        fail_sig = str(cand_tests.get("fail_sig") or "")
+        if not fail_sig and ver["verdict"] in {"REJECTED_SYNTAX_ERROR", "REJECTED_TEST_TAMPER", "REJECTED_EDIT_ERROR"}:
+            fail_sig = f"EXC={ver['verdict']} KIND={ver['verdict'].lower()} MSG={ver['reason'][:80]}"
+        if fail_sig and not first_fail_sig:
+            first_fail_sig = fail_sig
+
+        prev_tb = attempts[-1].get("tb_summary") if attempts else None
+        progress = compare_progress(tb_sum, prev_tb) if tb_sum is not None else "initial"
+        att_entry = {
             "attempt": attempt_num,
             "prompt_tokens_est": prompt_ctx["tokens_est"],
             "rationale": rationale,
             "edits": proposed_edits,
             "verdict": ver["verdict"],
             "certified": ver["certified"],
+            "progress": progress,
             "reason": ver["reason"],
             "graph_delta": ver["graph_delta"],
             "test_summary": cand_tests.get("summary"),
+            "tb_summary": tb_sum,
+            "fail_sig": fail_sig,
             "test_tail": cand_tests.get("tail"),
+            "l1_memory_used": bool(l1_memory),
             "model_metadata": model_meta,
-        })
+        }
+        attempts.append(att_entry)
+        if tb_sum is not None and is_better_attempt(tb_sum, best_attempt.get("tb_summary") if best_attempt else None):
+            best_attempt = att_entry
+
         if ver["certified"]:
             certified_edits = proposed_edits
             break
         if active_proposer is None or ver["verdict"] == "INCONCLUSIVE_BASELINE_FAILED":
             # Deterministic mode has no retry loop, and failing baseline cannot be fixed by retrying edits
             break
+        # Early-stop if proposer repeats the exact same behavioral failure twice consecutively with no progress
+        if (
+            len(attempts) >= 2
+            and fail_sig
+            and fail_sig == attempts[-2].get("fail_sig")
+            and progress != "improved"
+        ):
+            early_stopped_duplicate = True
+            break
 
     final_verdict = attempts[-1]["verdict"] if attempts else None
     certified = certified_edits is not None
     status = "CERTIFIED" if certified else "EXHAUSTED_REJECTED"
+
+    if final_verification is not None:
+        final_verification["l1_memory_entry"] = {
+            "fail_sig": first_fail_sig,
+            "strategy_abs": extract_patch_strategy(
+                certified_edits if certified_edits else (attempts[-1].get("edits", []) if attempts else []),
+                kind=candidate["kind"],
+                intent=candidate["intent"],
+            ),
+        }
 
     if record_db is not None and final_verification is not None:
         final_verification["verification_id"] = record_verification(record_db, final_verification)
@@ -309,6 +399,7 @@ def run_agent_loop(index: Index, *, revision: str | None = None, scope: str = ".
         },
         "attempts_used": len(attempts),
         "max_attempts": max_attempts,
+        "early_stopped_duplicate_failure": early_stopped_duplicate,
         "final_verdict": final_verdict,
         "certified_edits": certified_edits,
         "final_verification": final_verification,

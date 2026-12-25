@@ -22,6 +22,7 @@ from git_advisor.domain.notebook import is_notebook_path, parse_notebook
 from git_advisor.application.freshness import check_index_freshness, read_sources
 from git_advisor.application.grounding import DEFAULT_POOL_LIMIT, CoChangeHistory, DenseEmbedder, build_candidate_pool, rollup_hierarchy
 from git_advisor.application.impact_ranker import HybridImpactRanker, feature_matrix
+from git_advisor.application.ood_geometry import GeometryConformalAbstain
 from git_advisor.application.outcomes import DEFAULT_HORIZON, PROBLEM_DIAGNOSTICS, causal_file_risk, load_or_mine
 from git_advisor.application.risk_model import RISK_FEATURE_NAMES, extract_risk_features, shift_aware_risk
 
@@ -297,6 +298,47 @@ def _problem_risk_summary(top_files: list[dict], risk_report: dict,
     }
 
 
+def _snapshot_ood(index: Index, base_position: int) -> dict | None:
+    """Compute conformal OOD geometry over historical snapshot vectors up to `base_position`."""
+    try:
+        rows = index.connection.execute(
+            "SELECT position, vector FROM git_advisor_snapshots WHERE position <= ? ORDER BY position ASC",
+            (int(base_position),),
+        ).fetchall()
+    except Exception:
+        return None
+    if len(rows) < 11:
+        return None
+    recent = rows[-61:]
+    vecs = []
+    for row in recent:
+        raw = row[1]
+        parsed = json.loads(raw) if isinstance(raw, str) else list(raw or ())
+        if parsed:
+            vecs.append([float(v) for v in parsed])
+    if len(vecs) < 11:
+        return None
+    dim = len(vecs[-1])
+    vecs = [v for v in vecs if len(v) == dim]
+    if len(vecs) < 11:
+        return None
+    arr = np.asarray(vecs, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] == 0:
+        return None
+    # Compress 256-d snapshot vectors into top-8 SVD axes of historical snapshots (purely causal: arr[:-1])
+    hist = arr[:-1]
+    cur = arr[-1]
+    mean = hist.mean(axis=0)
+    centered = hist - mean
+    _, _, vt = np.linalg.svd(centered, full_matrices=False)
+    k = min(8, vt.shape[0], hist.shape[0] - 2)
+    if k < 2:
+        return None
+    basis = vt[:k].T
+    detector = GeometryConformalAbstain(alpha=0.10, shrinkage=0.15).fit(centered @ basis)
+    return detector.score((cur - mean) @ basis)
+
+
 def advise(index: Index, intent: str, *, revision: str | None = None, scope: str = ".",
            top_k: int = 5, pool_limit: int = DEFAULT_POOL_LIMIT,
            horizon: int = DEFAULT_HORIZON, anchors: tuple[str, ...] = (),
@@ -354,10 +396,12 @@ def advise(index: Index, intent: str, *, revision: str | None = None, scope: str
         index, graph, base["sha"], [row["path"] for row in ranked_files],
         low_confidence=grounded["grounding_confidence"] in {"low", "none"},
     )
+    ood_result = _snapshot_ood(index, int(base["position"]))
     confidence_gate = abstention_status(
         blast_radius, grounded["grounding_confidence"],
         parser_gaps=len(relevant_diagnostics), median_mover_size=median_mover,
         shift_regime=problem_risk["shift_regime"],
+        ood_result=ood_result,
     )
 
     llm_plans = None

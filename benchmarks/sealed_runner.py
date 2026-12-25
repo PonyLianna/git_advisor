@@ -26,10 +26,85 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from benchmarks.replay_gate import (
+    VilleEProcess,
+    check_budget_parity,
+    evaluate_paired,
+    mcnemar_pvalue,
+)
+
 SEALED_DIR = REPO_ROOT / "benchmarks" / "sealed"
 CONFIG_DIR = REPO_ROOT / "benchmarks" / "configs"
 SCHEMA = "sealed-comparison-v1"
 SINGLE_RUN_SCHEMA = "sealed-run-v1"
+
+
+def _parse_yaml_scalar(raw: str) -> Any:
+    val = raw.strip()
+    if not val or val in {"null", "Null", "NULL", "~"}:
+        return None
+    if val in {"true", "True", "TRUE"}:
+        return True
+    if val in {"false", "False", "FALSE"}:
+        return False
+    if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+        return val[1:-1]
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        return [_parse_yaml_scalar(part) for part in inner.split(",")] if inner else []
+    try:
+        return int(val)
+    except ValueError:
+        pass
+    try:
+        return float(val)
+    except ValueError:
+        return val
+
+
+def _parse_simple_yaml(text: str) -> dict[str, Any]:
+    """Zero-dependency fallback parser for simple indented YAML mapping/list config files."""
+    root: dict[str, Any] = {}
+    stack: list[tuple[int, Any]] = [(-1, root)]
+    raw_lines = text.splitlines()
+    for idx, raw_line in enumerate(raw_lines):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+        parent = stack[-1][1]
+        if stripped.startswith("- "):
+            item = _parse_yaml_scalar(stripped[2:])
+            if isinstance(parent, list):
+                parent.append(item)
+            continue
+        if ":" not in stripped:
+            continue
+        key, _, rest = stripped.partition(":")
+        key = key.strip().strip("'\"")
+        # Strip inline comment outside quotes
+        rest_clean = rest.strip()
+        if rest_clean and not rest_clean.startswith(("'", '"')) and " #" in rest_clean:
+            rest_clean = rest_clean.split(" #", 1)[0].strip()
+        if rest_clean == "":
+            # Peek next non-empty line to distinguish list vs nested dict
+            next_is_list = False
+            for nxt in raw_lines[idx + 1:]:
+                ns = nxt.strip()
+                if not ns or ns.startswith("#"):
+                    continue
+                next_is_list = ns.startswith("- ")
+                break
+            container: Any = [] if next_is_list else {}
+            if isinstance(parent, dict):
+                parent[key] = container
+                stack.append((indent, container))
+        else:
+            if isinstance(parent, dict):
+                parent[key] = _parse_yaml_scalar(rest_clean)
+    return root
 
 
 def load_config(path: Path | str) -> dict[str, Any]:
@@ -38,9 +113,11 @@ def load_config(path: Path | str) -> dict[str, Any]:
     if target.suffix.lower() in {".yaml", ".yml"}:
         try:
             import yaml  # type: ignore
+            data = yaml.safe_load(text)
+        except ImportError:
+            data = _parse_simple_yaml(text)
         except Exception as exc:
-            raise ValueError(f"YAML config requires PyYAML: {target}") from exc
-        data = yaml.safe_load(text)
+            raise ValueError(f"Could not parse YAML config {target}: {exc}") from exc
     else:
         data = json.loads(text)
     if not isinstance(data, dict):
@@ -303,6 +380,10 @@ def evaluate_gates(deltas: dict[str, Any], gates: dict[str, Any],
         elif key == "max_token_delta":
             actual = float(deltas.get("tokens_delta", 0.0))
             passed = actual <= float(threshold)
+        elif key == "max_token_ratio":
+            parity = check_budget_parity(baseline, candidate, max_token_ratio=float(threshold))
+            actual = parity["checks"][0]["ratio"] if parity["checks"] else 1.0
+            passed = bool(parity["passed"])
         else:
             actual = None
             passed = False

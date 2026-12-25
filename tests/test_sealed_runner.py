@@ -4,8 +4,15 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from benchmarks.replay_gate import (
+    VilleEProcess,
+    check_budget_parity,
+    evaluate_paired,
+    mcnemar_pvalue,
+)
 from benchmarks.sealed_runner import (
     _merge_ab_config,
+    _parse_simple_yaml,
     evaluate_gates,
     load_config,
     seal_single_run,
@@ -68,6 +75,65 @@ class SealedRunnerTests(unittest.TestCase):
             self.assertEqual(payload["metrics"], {"passed": True, "total": 1})
             self.assertIn("git", payload)
             self.assertIn("sha", payload["git"])
+
+    def test_zero_dep_yaml_fallback_and_budget_parity_gate(self):
+        yaml_text = (
+            "# sample delta config\n"
+            "question: 'does explore win?'\n"
+            "baseline: shell_grep_read\n"
+            "override:\n"
+            "  strategy: git_advisor_explore\n"
+            "  max_tokens: 1800\n"
+            "gates:\n"
+            "  max_token_ratio: 1.1\n"
+            "  min_hit_at_5: 1.0\n"
+            "tags:\n"
+            "  - code-nav\n"
+            "  - explore\n"
+        )
+        parsed = _parse_simple_yaml(yaml_text)
+        self.assertEqual(parsed["question"], "does explore win?")
+        self.assertEqual(parsed["override"]["max_tokens"], 1800)
+        self.assertEqual(parsed["gates"]["max_token_ratio"], 1.1)
+        self.assertEqual(parsed["tags"], ["code-nav", "explore"])
+
+        parity_fail = evaluate_gates(
+            {"latency_pct": -5.0},
+            {"max_token_ratio": 1.1},
+            candidate={"tokens": 2000, "hit_at_5": 1.0},
+            baseline={"tokens": 1000, "hit_at_5": 1.0},
+        )
+        self.assertEqual(parity_fail["verdict"], "FAIL")
+
+    def test_paired_replay_gate_mcnemar_ville_and_pinned_keys(self):
+        self.assertEqual(mcnemar_pvalue(0, 0), 1.0)
+        self.assertLess(mcnemar_pvalue(12, 0), 0.001)
+        eproc = VilleEProcess(alpha=0.05, lam=0.45)
+        eproc.feed_counts(12, 0)
+        self.assertTrue(eproc.rejects)
+
+        base = {f"t{i}": (i < 3) for i in range(15)}
+        cand = {f"t{i}": True for i in range(15)}  # rescues 12, breaks 0
+        promoted = evaluate_paired(
+            base, cand, pinned_keys=("t0", "t1"), require_significant=True,
+            baseline_budget={"tokens": 1000, "calls": 10},
+            candidate_budget={"tokens": 900, "calls": 8},
+        )
+        self.assertEqual(promoted["verdict"], "PROMOTE")
+        self.assertEqual(promoted["n10"], 12)
+        self.assertEqual(promoted["n01"], 0)
+        self.assertTrue(promoted["ville_rejects"])
+
+        # Breaking a pinned key forces REJECT even with many rescues
+        cand_pinned_break = dict(cand)
+        cand_pinned_break["t0"] = False
+        rejected = evaluate_paired(base, cand_pinned_break, pinned_keys=("t0",), max_broken=2)
+        self.assertEqual(rejected["verdict"], "REJECT")
+        self.assertEqual(rejected["pinned_broken"], ["t0"])
+
+        # Token inflation fails budget parity
+        inflated = check_budget_parity({"tokens": 1000}, {"tokens": 1500}, max_token_ratio=1.15)
+        self.assertFalse(inflated["passed"])
 
 
 if __name__ == "__main__":
