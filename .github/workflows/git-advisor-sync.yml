@@ -72,4 +72,5 @@ jobs:
             .git-advisor.sqlite
             .git-advisor.sqlite.sha256
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
