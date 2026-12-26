@@ -1,5 +1,8 @@
 const fs = require("node:fs");
-const ts = require(require.resolve("typescript", { paths: [__dirname, process.cwd()] }));
+const path = require("node:path");
+const ts = require(require.resolve("typescript", {
+  paths: [__dirname, process.cwd(), path.join(process.cwd(), "frontend")],
+}));
 
 const contents = JSON.parse(fs.readFileSync(0, "utf8"));
 const root = "/__git-advisor_source__/";

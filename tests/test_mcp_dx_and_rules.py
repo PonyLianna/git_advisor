@@ -117,6 +117,33 @@ class McpColdStartAndCliTests(unittest.TestCase):
                 self.assertEqual(called_db.resolve(), db_path.resolve())
 
 
+    def test_indexing_degrades_gracefully_without_typescript_or_polyglot(self):
+        from git_advisor.extractors.treesitter_universal import UniversalTreeSitterExtractor
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "ts_repo"
+            repo.mkdir()
+            _git(repo, "init", "-b", "main")
+            _git(repo, "config", "user.name", "Test")
+            _git(repo, "config", "user.email", "test@example.invalid")
+            _commit(repo, {
+                "frontend/src/app.ts": "export function add(a: number, b: number): number {\n  return a + b;\n}\n",
+            }, "feat: typescript file without node_modules")
+            db = root / "idx.sqlite"
+            with patch("git_advisor.extractors.base.inspect_typescript",
+                       side_effect=ValueError("TypeScript is required for frontend analysis. Run `npm ci`.")):
+                with patch.object(UniversalTreeSitterExtractor, "available", return_value=False):
+                    result = index_source(db, str(repo), "HEAD", None, None, ())
+            self.assertEqual(result["commits"], 1)
+            with closing(sqlite3.connect(db)) as conn:
+                conn.row_factory = sqlite3.Row
+                idx = Index(conn)
+                graph = idx.graph(idx.find(None))
+            self.assertIn("typescript_parser_unavailable", str(graph.diagnostics))
+            self.assertIn("frontend/src/app.ts", {node.path for node in graph.nodes.values()})
+
+
 class AuditRulesAndLineageTests(unittest.TestCase):
     def test_clone_contract_diff_catches_literal_and_call_drift(self):
         src_old = (

@@ -214,7 +214,7 @@ Trained strictly on 6 Python repos (`pytest`, `flask`, `httpx`, `click`, `packag
 - **Zero-shot transfer beat `BM25` on 7 of 7 unseen repos** (`+7.6 pp` macro PASS@5) and captured **96.6% of full online in-repo retraining** (`50.4%` vs. `52.2%`) with zero target-repo tuning.
 - **Conformal calibration (`LogCQRHurdle` + ACI)** maintained **93.0%–95.0%** coverage across all 7 repos (90% target), at **1.3–2.2 ms** query latency even on 72k-file `openjdk/jdk`.
 - **34-language scale check (`v1.1.0`; `n = 1,700`):** Across 34 flagship repos (including `torvalds/linux`, `JetBrains/kotlin`, `rust-lang/rust`, `oven-sh/bun`, `dotnet/runtime`), `git_advisor` beat or tied `BM25` on **33 / 34 languages** (PASS@1 **19.4% → 30.7%**, PASS@5 **37.1% → 50.2%**, MRR `0.27 → 0.39`, `1.2–6.3 ms` CPU latency, **94.6%** mean coverage).
-- **Fresh verification snapshot (v2.0.0):** **219 tests OK**; `perf_gate.py --repo .` **passed=true (9/9)** (`repo advise` p50 `47.45 ms`, compact `314` tokens; `freshness` `5.55 ms`; `gate` internal p50 `169.33 ms`); live stdio MCP benchmark **15/15 passed** (`p50 202.5 ms`); warm stdio MCP `advise` p50 `49.82 ms` (`185.27 ms` uncached).
+- **Fresh verification snapshot (v2.0.0):** **220 tests OK**; `perf_gate.py --repo .` **passed=true (9/9)** (`repo advise` p50 `47.45 ms`, compact `314` tokens; `freshness` `5.55 ms`; `gate` internal p50 `169.33 ms`); live stdio MCP benchmark **15/15 passed** (`p50 202.5 ms`); warm stdio MCP `advise` p50 `49.82 ms` (`185.27 ms` uncached).
 - **Sealed A/B `explore` code-nav (PASS):** on this repository at index tip `c30caba1` with `_scip_guard`, shell `git grep` + per-file Read baseline was `200.4 ms / 11,559 tokens`; one `git_advisor_explore` call was `122.46 ms / 1,569 tokens` (`−38.89%` latency, `−86.43%` tokens, Hit@5 `1.0`, gates `max_p50_regression_pct=50` passed). Immutable record: `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab223e044c8f40da3021c346420e6a7b85dd0421f9ceda616b6fa430579`.
 
 <details>
@@ -282,7 +282,7 @@ git-advisor --db repo.sqlite report --output GRAPH_REPORT.md
 # Run a bounded Propose -> Verify -> Refine loop with a local Ollama model
 git-advisor --db repo.sqlite agent-loop --candidate dedup-1 --ollama-model qwen2.5-coder:7b --record
 
-# Run the full test suite (219 tests, zero external services required)
+# Run the full test suite (220 tests, zero external services required)
 python -m unittest discover -s tests -v
 ```
 

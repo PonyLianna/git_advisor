@@ -23,7 +23,10 @@ def inspect_typescript(sources: dict[str, str]) -> dict:
     if result.returncode:
         detail = decode(result.stderr).strip()
         if "Cannot find module 'typescript'" in detail:
-            raise ValueError("TypeScript is required for frontend analysis. Run npm ci in this project.")
+            raise ValueError(
+                "TypeScript is required for frontend analysis. Run `npm ci` at the repository root "
+                "(or install git-advisor[polyglot])."
+            )
         raise ValueError(f"TypeScript analysis failed: {detail}")
     return json.loads(result.stdout)
 

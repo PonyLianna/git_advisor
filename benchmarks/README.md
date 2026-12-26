@@ -4,7 +4,7 @@
 
 This folder contains self-contained scripts to reproduce the headline benchmarks reported in [README.md](../README.md) with zero hardcoded paths or pre-trained model downloads.
 
-## 1. Unit & Integration Test Suite (Offline, 219 tests)
+## 1. Unit & Integration Test Suite (Offline, 220 tests)
 
 Verifies every core subsystem (`advise`, `LogCQRHurdle + ACI`, `HybridImpactRanker`, `optimize-structure`, `select-tests`, `verify-refactor`, `agent-loop`, `mcp-serve`, and the local viewer):
 
@@ -109,7 +109,7 @@ python benchmarks/polyglot_34_benchmark.py --eval-per-repo 50 \
 
 ## v2.0.0 Verification Snapshot (Current Version)
 
-- **Tests:** 219 tests OK in `miniconda3` (including `.vue` SFC extraction, generated-asset `breaking_api` guard, `git_advisor_sync`, multi-scope/frozen audit, `CloneDriftRule`, `PerfRule`, and `lineage_parity_tests`).
+- **Tests:** 220 tests OK in `miniconda3` (including `.vue` SFC extraction, generated-asset `breaking_api` guard, `git_advisor_sync`, multi-scope/frozen audit, `CloneDriftRule`, `PerfRule`, and `lineage_parity_tests`).
 - **Performance gate:** `perf_gate.py --repo .` `passed=true` (9/9); `repo_advise_compact` p50 `37.94 ms` (`.venv`) / `61.27 ms` (`miniconda3`), compact tokens `349` / `306`.
 - **Live stdio MCP benchmark:** 15/15 PASS, p50 `201.6 ms` (including `explore` cases at `114.4–121.8 ms`).
 - **Warm stdio MCP on `.git-advisor.sqlite`:** `advise` p50 `49.82 ms` (`185.27 ms` uncached), `explore` p50 `530.2 ms` (`537.71 ms` uncached).
@@ -127,7 +127,7 @@ Strictly causal results re-measured on `git-advisor 1.1.0` (metric `PASS@k` = `h
   `zero_shot_py` **PASS@1 30.7%**, **PASS@5 50.2%** (BM25: 19.4% / 37.1%);
   `online_in_repo` PASS@1 31.1%, PASS@5 50.1%; ZeroShot-PY >= BM25 on 33/34 languages;
   `LogCQRHurdle + ACI` 90% coverage 86.0%–100.0% (mean 94.6%); p50 latency 1.2–6.3 ms.
-- **Post-hardening gates (v2.0.0):** 219 tests OK; `perf_gate.py` passed (9/9); live stdio MCP benchmark 15/15 passed (p50 202.5 ms, including `explore` code-nav cases); sealed `explore` A/B `PASS` (`−86.43%` tokens, `−38.89%` latency, Hit@5 `1.0`, record `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab2…`).
+- **Post-hardening gates (v2.0.0):** 220 tests OK; `perf_gate.py` passed (9/9); live stdio MCP benchmark 15/15 passed (p50 202.5 ms, including `explore` code-nav cases); sealed `explore` A/B `PASS` (`−86.43%` tokens, `−38.89%` latency, Hit@5 `1.0`, record `benchmarks/sealed/20261222T120950Z_explore-code-nav_c30caba1.json`, `sha256 caca7ab2…`).
 
 ## 8. Sealed A/B Benchmark Records
 

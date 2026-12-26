@@ -140,10 +140,16 @@ class Extractor:
                         {path: decode(self.blobs[oid]) for path, oid in typescript.items()})
                     self.typescript_paths = typescript
                 link_typescript(graph, files, self.typescript_facts)
-            except (OSError, ValueError):
-                if not universal_ready:
-                    raise
-                universal_sources.update(typescript)
+            except (OSError, ValueError) as error:
+                if universal_ready:
+                    universal_sources.update(typescript)
+                else:
+                    sample = next(iter(sorted(typescript)))
+                    graph.diagnostic(
+                        sample, 1, "typescript_parser_unavailable",
+                        f"TypeScript/JavaScript analysis unavailable for {len(typescript)} file(s): {error} "
+                        "Install TypeScript (npm ci at repo root) or git-advisor[polyglot].",
+                    )
         if universal_sources:
             facts_by_path = {
                 path: self.universal.extract_facts(path, self.blobs[oid])

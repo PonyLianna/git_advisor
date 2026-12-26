@@ -35,10 +35,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install git-advisor
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[embeddings]"
+
+      - name: Install TypeScript extractor dependency
+        run: npm ci --no-audit --no-fund
 
       - name: Restore previous index cache
         uses: actions/cache@v4
