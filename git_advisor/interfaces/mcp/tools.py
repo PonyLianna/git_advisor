@@ -279,7 +279,7 @@ class SyncIndexTool(BaseTool[SyncIndexArgs]):
 
     def execute(self, args: SyncIndexArgs, context: ToolContext) -> dict:
         from git_advisor.application.indexing import IndexingService
-        from git_advisor.core.index_cache import cache_path
+        from git_advisor.core.index_cache import cache_path, cache_path_for_source
 
         repo_raw = args.repo_path.strip()
         repo_path = Path(repo_raw).expanduser()
@@ -287,10 +287,10 @@ class SyncIndexTool(BaseTool[SyncIndexArgs]):
             db = Path(args.database).expanduser().resolve()
         elif repo_path.is_dir() and (repo_path / ".git-advisor.sqlite").is_file():
             db = (repo_path / ".git-advisor.sqlite").resolve()
-        elif repo_path.exists():
+        elif repo_path.is_dir():
             db = cache_path(repo_path).resolve()
         else:
-            db = cache_path(Path.cwd()).resolve()
+            db = cache_path_for_source(repo_raw).resolve()
         db.parent.mkdir(parents=True, exist_ok=True)
         scip_path = Path(args.scip).expanduser().resolve() if args.scip else None
         service = IndexingService(lambda: SqlAlchemyUoW(db, read_only=False))
@@ -455,8 +455,9 @@ DEFAULT_REGISTRY = ToolRegistry()
 PRESETS = {
     "minimal": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
                 "git_advisor_select_tests"],
-    "review": ["git_advisor_list_indexes", "git_advisor_advise", "git_advisor_explore",
-               "git_advisor_optimize_structure", "git_advisor_select_tests", "git_advisor_gate"],
+    "review": ["git_advisor_list_indexes", "git_advisor_sync", "git_advisor_advise",
+               "git_advisor_explore", "git_advisor_optimize_structure",
+               "git_advisor_select_tests", "git_advisor_gate"],
     "refactor": [tool.name for tool in DEFAULT_REGISTRY.tools.values()],
     "full": [tool.name for tool in DEFAULT_REGISTRY.tools.values()],
 }

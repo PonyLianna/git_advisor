@@ -1,6 +1,8 @@
 """Regression tests for MCP cold-start DX, multi-scope/frozen audit, CloneDrift, PerfRule, and lineage parity tests."""
 
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+import io
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -93,6 +95,26 @@ class McpColdStartAndCliTests(unittest.TestCase):
                 ro_server = McpServer(None, preset="full", read_only=True, hot_reload=False)
                 with self.assertRaises(ValueError):
                     ro_server.call_tool("git_advisor_sync", {"repo_path": str(repo)})
+
+
+    def test_mcp_sync_resolves_git_url_cache_target_by_repo_slug(self):
+        from git_advisor.application.indexing import IndexingService
+
+        with TemporaryDirectory() as tmp:
+            cache_dir = Path(tmp) / "cache"
+            with patch.dict(os.environ, {"GIT_ADVISOR_INDEX_CACHE_DIR": str(cache_dir)}), \
+                 patch.object(IndexingService, "index", return_value={"schema": "index-v1"}) as indexed:
+                server = McpServer(None, preset="review", read_only=False, hot_reload=False)
+                synced = server.call_tool("git_advisor_sync", {
+                    "repo_path": "https://github.com/org/sample-repo.git",
+                })
+                self.assertEqual(synced["mode"], "index")
+                db_path = Path(synced["database"])
+                self.assertEqual(db_path.parent.resolve(), cache_dir.resolve())
+                self.assertIn("sample-repo-", db_path.name)
+                self.assertNotIn("jepa_git", db_path.name)
+                called_db = Path(indexed.call_args.kwargs["database"])
+                self.assertEqual(called_db.resolve(), db_path.resolve())
 
 
 class AuditRulesAndLineageTests(unittest.TestCase):
@@ -226,6 +248,19 @@ class AuditRulesAndLineageTests(unittest.TestCase):
                 # 2. Exclude scripts/** removes the donor clone pair
                 filtered = optimize_structure(idx, scopes=("src", "scripts"), exclude=("scripts/**",))
                 self.assertEqual([c for c in filtered["candidates"] if c["kind"] == "duplicate_symbol"], [])
+
+                # CLI exposes the same multi-scope/exclude/frozen/profile flags.
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    rc = cli_run([
+                        "--db", str(db), "optimize-structure", "--scopes", "src,scripts",
+                        "--exclude", "scripts/**", "--frozen-paths", "scripts/week1_cb18.py",
+                        "--profile", "off", "--limit", "5",
+                    ])
+                self.assertEqual(rc, 0)
+                cli_plan = json.loads(output.getvalue())
+                self.assertEqual(cli_plan["scopes"], ["src", "scripts"])
+                self.assertEqual(cli_plan["summary"]["perf_hotspots"], 0)
 
                 # 3. Clone-lineage test transfer surfaces donor's oracle test for refactored clone!
                 sel = select_tests(idx, touched_files=["src/core/optim.py"])

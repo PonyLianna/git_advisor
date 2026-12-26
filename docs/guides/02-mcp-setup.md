@@ -59,18 +59,20 @@ args = ["-m", "git_advisor", "mcp-serve"]
 
 | Preset | Available tools |
 |---|---|
-| `minimal` | `list_indexes`, `advise`, `explore`, `select_tests` |
-| `review` | `minimal` + `optimize_structure`, `gate` |
-| `refactor` | `review` + `verify_refactor`, `agent_loop` |
-| `full` | all 8 tools (default) |
+| `minimal` | `list_indexes`, `advise`, `explore`, `select_tests` (4) |
+| `review` | `minimal` + `sync`, `optimize_structure`, `gate` (7) |
+| `refactor` | `review` + `verify_refactor`, `agent_loop` (9) |
+| `full` | all 9 tools (default) |
 
-`--read-only` disables tools that run tests or edits in the sandbox (`verify_refactor`,
-`agent_loop`), leaving 6 read-only analysis tools: `list_indexes`, `advise`, `explore`,
-`optimize_structure`, `select_tests`, and `gate`.
+`--read-only` disables tools that run tests or mutate indexes/sandboxes (`verify_refactor`,
+`agent_loop`, `sync`), leaving 6 read-only analysis tools for `review`/`refactor`/`full`
+(`list_indexes`, `advise`, `explore`, `optimize_structure`, `select_tests`, and `gate`) and
+4 for `minimal` (without `optimize_structure` and `gate`).
 
-The `review` preset (6 tools) is the default for `git-advisor install` and is recommended
-for daily work: it avoids paying tokens for all 8 schemas while keeping `advise`, `explore`,
-`select-tests`, `optimize-structure`, and `gate` (plus `list_indexes`).
+The `review` preset (7 tools) is the default for `git-advisor install` and is recommended
+for daily work: it avoids paying tokens for all 9 schemas while keeping `advise`, `explore`,
+`select-tests`, `optimize-structure`, and `gate` plus `list_indexes` and `git_advisor_sync`
+for zero-shell index creation/sync on first use.
 
 ## Composite code navigation (`git_advisor_explore`)
 

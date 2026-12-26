@@ -224,11 +224,21 @@ def benchmark_outcomes_command(
     return _save_or_return(result, output, ("schema", "methods"))
 
 
+def _csv_values(values: list[str] | None) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(
+        item.strip() for value in (values or ()) for item in str(value).split(",") if item.strip()
+    ))
+
+
 @app.command("optimize-structure")
 def optimize_structure_command(
     ctx: typer.Context,
     revision: str | None = typer.Option(None, "--revision"),
     scope: str = typer.Option(".", "--scope"),
+    scopes: list[str] | None = typer.Option(None, "--scopes", help="Repository-relative scopes (repeatable or comma-separated)"),
+    exclude: list[str] | None = typer.Option(None, "--exclude", help="Exclude glob/directory patterns (repeatable or comma-separated)"),
+    frozen_paths: list[str] | None = typer.Option(None, "--frozen-paths", help="Frozen/archive paths or globs (repeatable or comma-separated)"),
+    profile: str | None = typer.Option(None, "--profile", help="Static perf rulepack profile (perf, pytorch, or off)"),
     horizon: int = typer.Option(10, "--horizon"),
     limit: int = typer.Option(10, "--limit"),
     llm_context: bool = typer.Option(False, "--llm-context"),
@@ -237,7 +247,9 @@ def optimize_structure_command(
     from git_advisor.application.audit.service import AuditService
     database = _database(ctx, "optimize-structure")
     result = AuditService(lambda: _uow(database)).optimize(
-        revision=revision, scope=scope, horizon=horizon, limit=limit, include_llm_context=llm_context,
+        revision=revision, scope=scope, scopes=_csv_values(scopes), exclude=_csv_values(exclude),
+        frozen_paths=_csv_values(frozen_paths), profile=profile,
+        horizon=horizon, limit=limit, include_llm_context=llm_context,
     )
     if llm_context and output is None:
         return result["llm_context"]

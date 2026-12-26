@@ -64,8 +64,15 @@ class InterfaceContractTests(unittest.TestCase):
                                  "git_advisor_select_tests", "git_advisor_gate"])
         full = McpServer(None, preset="full", read_only=False)
         self.assertEqual(len(full.tools()), 9)
+        # Writable presets expose git_advisor_sync; read-only strips it.
+        review_writable = McpServer(None, preset="review", read_only=False)
+        review_names = [tool["name"] for tool in review_writable.tools()]
+        self.assertIn("git_advisor_sync", review_names)
+        self.assertEqual(len(review_names), 7)
         minimal = McpServer(None, preset="minimal", read_only=False)
-        self.assertIn("git_advisor_explore", [tool["name"] for tool in minimal.tools()])
+        minimal_names = [tool["name"] for tool in minimal.tools()]
+        self.assertIn("git_advisor_explore", minimal_names)
+        self.assertEqual(len(minimal_names), 4)
         ro_map = {tool["name"]: tool["annotations"]["readOnlyHint"] for tool in full.tools()}
         self.assertFalse(ro_map["git_advisor_verify_refactor"])
         self.assertFalse(ro_map["git_advisor_sync"])

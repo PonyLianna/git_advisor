@@ -22,8 +22,8 @@ All notable changes to `git-advisor` are documented in this file.
   - Classified `vendor/`, `third_party/`, `**/web/assets/**`, and `*.min.js`/`*.bundle.js` as `generated` in `census.py` and excluded generated/fixture files from `breaking_api` false positives.
 - **MCP Cold-Start DX, Multi-Scope/Frozen Audit, Contract Drift, Perf Rulepack & Lineage Parity Tests:**
   - `git_advisor_list_indexes` now scans `~/.git-advisor/indexes` (`cache_dir()`) by default alongside `root_dir`/`cwd` and supports `repo_path` for instant index matching.
-  - Added 9th MCP tool `git_advisor_sync` (disabled under `--read-only`) to create or incrementally sync indexes without dropping to shell; CLI now accepts `--db` both before and after any subcommand.
-  - `optimize_structure` supports `scopes` (multi-scope single call), `exclude`, `frozen_paths` (plus `.git-advisor.json` `"frozen"` and automatic SHA-256 pin detection in `DOCS_VALIDATION.md`/`reports/*.md`/`benchmarks/sealed/*.json` tagged as `frozen_archive`), `CloneDriftRule` compact AST contract diffs on near-clones (`0.65 <= sim < 0.99`), and `PerfRule` static Python/PyTorch hotspot detection (`process_pool_in_function`, `torch_cat_in_loop`, `gpu_cpu_sync_in_hot_path`, `uncached_torch_compile`).
+  - Added 9th MCP tool `git_advisor_sync` (included in every writable preset, disabled under `--read-only`) to create or incrementally sync indexes without dropping to shell; CLI now accepts `--db` both before and after any subcommand.
+  - `optimize_structure` supports `scopes` (multi-scope single call), `exclude`, `frozen_paths` (plus `.git-advisor.json` `"frozen"` and automatic SHA-256 pin detection in `DOCS_VALIDATION.md`/`reports/*.md`/`benchmarks/sealed/*.json` tagged as `frozen_archive`), `CloneDriftRule` compact AST contract diffs on near-clones (`sim >= 0.50`, including normalized `sim == 1.0` clones), and `PerfRule` static Python/PyTorch hotspot detection (`process_pool_in_function`, `torch_cat_in_loop`, `gpu_cpu_sync_in_hot_path`, `uncached_torch_compile`).
   - `select_tests` adds `lineage_parity_tests` to automatically transfer oracle tests from AST-clone donor modules to refactored clones.
 - **Warm MCP Sub-50ms Caching:**
   - Cached `Index.settings`, `file_corpus`/BM25, and mtime/ref-keyed `freshness` (including symbolic ref SHA tracking for `amend` / `reset --soft`).
@@ -31,7 +31,7 @@ All notable changes to `git-advisor` are documented in this file.
   - Added an interactive product walkthrough GIF (`docs/assets/git-advisor-demo.gif`) showcasing Overview, Advise, 2D/3D Graph, Inspector, Audit, and Gate.
 
 ### Changed
-- Removed 876 KB of committed `viewer/web/vendor/*.js` UMD bundles; Python wheel shrinks from 127 to 105 files with 8 compiled web assets.
+- Removed 876 KB of committed `viewer/web/vendor/*.js` UMD bundles; Python wheel shrinks from 127 to 107 files with 6 compiled web assets.
 - Added backend LRU cache (32 snapshots) to `GET /api/graph` in FastAPI for instant commit switching.
 - Added `networkx`, `httpx`, and `orjson` to core dependencies, pruning duplicate graph/HTTP helpers and dead code (`dead_code_candidates = 0`, `dependency_cycles = 0` in `git_advisor/`).
 
